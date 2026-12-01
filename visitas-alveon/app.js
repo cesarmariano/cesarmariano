@@ -1147,6 +1147,9 @@ function renderAjustes() {
       <p class="hint">${local.driveConectado
         ? `Conectado${local.cuenta ? ` como <b>${esc(local.cuenta)}</b>` : ''}. Última sincronización: ${local.ultimaSync ? new Date(local.ultimaSync).toLocaleString('es-AR') : '—'}.`
         : 'No conectado.'}</p>
+      <div class="form-row"><label for="c-mail">Cuenta de Google para sincronizar</label>
+        <input class="field" id="c-mail" type="email" inputmode="email" autocomplete="email" placeholder="nombre@gmail.com" value="${esc(local.cuenta || '')}">
+        <p class="hint" style="margin:6px 0 0">Con la cuenta indicada, Google no pide elegir entre sus cuentas de Gmail. Se guarda sólo en este dispositivo.</p></div>
       <p id="sync-estado" class="sync-estado${ultimoEstadoSync.error ? ' error' : ''}${ultimoEstadoSync.texto ? '' : ' vacio'}" role="status">${esc(ultimoEstadoSync.texto)}</p>
       <div class="actions">
         <button class="btn primary" id="c-sync">${local.driveConectado ? 'Sincronizar ahora' : 'Conectar Google Drive'}</button>
@@ -1200,6 +1203,7 @@ function renderAjustes() {
   };
   $('#c-sync').onclick = async () => {
     if ($('#c-cid')) { local.clientId = $('#c-cid').value.trim(); guardarLocal(); }
+    if ($('#c-mail') && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('#c-mail').value.trim())) { local.cuenta = $('#c-mail').value.trim().toLowerCase(); guardarLocal(); }
     if (!clientId()) { toast('Primero ingrese el ID de cliente de Google.'); return; }
     refrescarVista = renderAjustes;
     await sincronizar(true);
@@ -1207,6 +1211,11 @@ function renderAjustes() {
     renderAjustes();
   };
   if ($('#c-redir')) $('#c-redir').onclick = conectarPorRedireccion;
+  $('#c-mail').onchange = () => {
+    const v = $('#c-mail').value.trim().toLowerCase();
+    if (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { toast('El correo no parece válido.'); return; }
+    local.cuenta = v; guardarLocal(); toast(v ? 'Cuenta guardada.' : 'Cuenta borrada.');
+  };
   if ($('#c-cuenta')) $('#c-cuenta').onclick = async () => {
     Drive.olvidarToken();
     refrescarVista = renderAjustes;
