@@ -143,7 +143,12 @@ function alertasPaciente(p) {
 const gravedad = p => alertasPaciente(p).reduce((s, a) => s + (a.cls === 'late' ? 10 : 1), 0);
 
 /* ---------- Lista de pacientes ---------- */
-let estadoPac = { filtro: '', modalidad: '', tipo: '', soloAlertas: false, verFinalizados: false };
+let estadoPac = { filtro: '', modalidad: '', tipo: '', soloAlertas: false, verFinalizados: false, orden: 'actividad' };
+try { const o = localStorage.getItem('alveon-orden-pacientes'); if (['actividad', 'avisos', 'nombre'].includes(o)) estadoPac.orden = o; } catch (_) { /* sin almacenamiento */ }
+
+// Última actividad registrada (control, servicio, cobro, instalación, etc.).
+const ultimaActividad = p => registrosDesc(p)[0] || null;
+const fechaUltimaActividad = p => (ultimaActividad(p) || {}).fecha || '';
 
 function renderPacientes() {
   seccion = 'pacientes';
@@ -155,7 +160,13 @@ function renderPacientes() {
     .filter(p => !estadoPac.tipo || p.tipo === estadoPac.tipo)
     .filter(p => !q || [p.nombre, p.dni, p.obraSocial, p.ciudad, p.serie, p.modelo, nombreMedico(p.medicoId)].join(' ').toLowerCase().includes(q))
     .filter(p => !estadoPac.soloAlertas || alertasPaciente(p).length)
-    .sort((a, b) => gravedad(b) - gravedad(a) || a.nombre.localeCompare(b.nombre, 'es'));
+    .sort((a, b) => {
+      const porNombre = a.nombre.localeCompare(b.nombre, 'es');
+      const porActividad = fechaUltimaActividad(b).localeCompare(fechaUltimaActividad(a));
+      if (estadoPac.orden === 'nombre') return porNombre;
+      if (estadoPac.orden === 'avisos') return gravedad(b) - gravedad(a) || porActividad || porNombre;
+      return porActividad || porNombre;   // por defecto: la actividad más reciente primero
+    });
   const activosPac = pacientesActivos().filter(p => p.estado === 'activo');
   const noAdh = activosPac.filter(p => adherencia(p).estado === 'late').length;
   const seg = (campo, opciones) => `<div class="segmented">${opciones.map(([k, l]) =>
@@ -171,6 +182,8 @@ function renderPacientes() {
       <input class="search" id="buscar" type="search" placeholder="Buscar por nombre, DNI, obra social o serie" value="${esc(estadoPac.filtro)}">
       ${seg('modalidad', [['', 'Todos'], ['alquiler', 'Alquiler'], ['venta', 'Venta']])}
       ${seg('tipo', [['', 'Todos los equipos'], ['concentrador', 'Concentrador'], ['cpap', 'CPAP']])}
+      <div class="orden-titulo">Ordenar por</div>
+      ${seg('orden', [['actividad', 'Última actividad'], ['avisos', 'Con avisos'], ['nombre', 'Nombre']])}
       <div class="chips" style="margin:0 0 12px">
         <button class="chip ${estadoPac.soloAlertas ? 'on' : ''}" id="f-alertas">Sólo con avisos</button>
         <button class="chip ${estadoPac.verFinalizados ? 'on' : ''}" id="f-fin">Ver finalizados</button>
@@ -191,7 +204,11 @@ function renderPacientes() {
     const pos = b.selectionStart; renderPacientes();
     const nb = $('#buscar'); nb.focus(); nb.setSelectionRange(pos, pos);
   };
-  view.querySelectorAll('[data-f]').forEach(el => (el.onclick = () => { estadoPac[el.dataset.f] = el.dataset.v; renderPacientes(); }));
+  view.querySelectorAll('[data-f]').forEach(el => (el.onclick = () => {
+    estadoPac[el.dataset.f] = el.dataset.v;
+    if (el.dataset.f === 'orden') { try { localStorage.setItem('alveon-orden-pacientes', el.dataset.v); } catch (_) { /* sin almacenamiento */ } }
+    renderPacientes();
+  }));
   if ($('#f-alertas')) $('#f-alertas').onclick = () => { estadoPac.soloAlertas = !estadoPac.soloAlertas; renderPacientes(); };
   if ($('#f-fin')) $('#f-fin').onclick = () => { estadoPac.verFinalizados = !estadoPac.verFinalizados; renderPacientes(); };
   view.querySelectorAll('.doc-item').forEach(el => (el.onclick = () => renderDetallePaciente(el.dataset.id)));
@@ -199,6 +216,7 @@ function renderPacientes() {
 
 function itemPaciente(p) {
   const a = adherencia(p);
+  const ua = ultimaActividad(p);
   const alertas = alertasPaciente(p).filter(x => !x.txt.startsWith('Adherencia') && !x.txt.startsWith('No adherente'));
   const sub = [tipoCorto(p.tipo), nombreModalidad(p.modalidad), p.obraSocial].filter(Boolean).join(' · ');
   const valor = a.valor != null ? `${a.valor}<small style="font-size:.7em">%</small>` : (a.horas != null ? `${a.horas.toFixed ? a.horas.toFixed(1) : a.horas}<small style="font-size:.6em">h</small>` : '—');
@@ -208,6 +226,7 @@ function itemPaciente(p) {
         <div class="name">${esc(p.nombre)}${p.estado !== 'activo' ? ' <span class="hint">(finalizado)</span>' : ''}</div>
         <div class="sub">${esc(sub)}</div>
         <div class="pills">
+          ${ua ? `<span class="pill info" title="Última actividad">Últ. actividad ${fmtFecha(ua.fecha)}</span>` : '<span class="pill neutral">Sin actividades</span>'}
           <span class="pill ${a.estado === 'sd' ? 'neutral' : a.estado}">${ETIQUETA_ADH[a.estado]}</span>
           ${alertas.slice(0, 2).map(x => `<span class="pill ${x.cls}">${esc(x.txt)}</span>`).join('')}
           ${alertas.length > 2 ? `<span class="pill neutral">+${alertas.length - 2}</span>` : ''}

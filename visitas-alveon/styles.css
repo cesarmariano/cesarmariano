@@ -227,3 +227,6 @@ input[type="date"].field, input[type="time"].field, input[type="month"].field {
 /* En las grillas de dos columnas, permitir que los campos se achiquen en lugar de desbordar. */
 .grid2 > *, .form-row { min-width: 0; }
 .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.orden-titulo { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; margin: 2px 2px 6px; }
+/* Las etiquetas no se achican: si no entran, pasan a la línea siguiente. */
+.pills .pill { flex: 0 0 auto; }

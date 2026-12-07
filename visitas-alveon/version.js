@@ -5,8 +5,9 @@
    - CORRECCIÓN: corrección de errores.
    Al publicar cambios: aumentar el número y agregar la entrada al principio de NOVEDADES.
    También lo usa sw.js para que cada dispositivo descargue la versión nueva. */
-self.ALVEON_VERSION = '2.5.4';
+self.ALVEON_VERSION = '2.6.0';
 self.ALVEON_NOVEDADES = [
+  { v: '2.6.0', fecha: '2026-12-07', cambios: ['Pacientes: se ordenan por la última actividad (la más reciente primero), con opciones "Con avisos" y "Nombre".', 'Cada paciente muestra la etiqueta con la fecha de su última actividad.'] },
   { v: '2.5.4', fecha: '2026-12-01', cambios: ['Ajustes: campo "Cuenta de Google para sincronizar" para que Google no pida elegir la cuenta al tocar la nube.'] },
   { v: '2.5.3', fecha: '2026-11-24', cambios: ['Identificador propio de la aplicación: el navegador ya no la confunde con otras aplicaciones del mismo sitio (por ejemplo, Finanzas Personales).'] },
   { v: '2.5.2', fecha: '2026-11-20', cambios: ['El modo sin conexión ya no borra los archivos guardados de otras aplicaciones del mismo sitio (Finanzas familiares).'] },
