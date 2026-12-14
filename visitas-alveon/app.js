@@ -29,6 +29,7 @@ function escribir(clave, valor) {
 const CONFIG_BASE = {
   representante: '', frecuenciaDias: 30, actualizado: '',
   frecControlPac: 30,      // días entre controles de pacientes
+  diasPendiente: 45,       // médicos sin visita por más de estos días pasan a "Pendientes"
   mantDiasConc: 180,       // mantenimiento del concentrador: cada cuántos días
   mantHorasConc: 5000,     // mantenimiento del concentrador: cada cuántas horas de uso (0 = no usar)
   mantDiasCpap: 180        // servicio del CPAP: cada cuántos días
@@ -248,6 +249,17 @@ function estadoVisita(m) {
 /* ---------- Pantalla principal ---------- */
 let estadoHome = { filtro: '', orden: 'proxima' };
 
+/* Médicos pendientes: visita vencida, nuevos todavía no visitados o sin visita hace más de N días (Ajustes).
+   Devuelve el motivo, o '' si el médico está activo. */
+const diasPendiente = () => Number(db.config.diasPendiente) || 45;
+function motivoPendiente(m) {
+  const uv = ultimaVisita(m), h = hoy();
+  if (!uv) return 'nuevo';
+  if (m.proximaVisita && m.proximaVisita < h) return 'vencida';
+  if (diasEntre(uv, h) > diasPendiente()) return 'antigua';
+  return '';
+}
+
 function renderHome() {
   seccion = 'medicos';
   setHeader('Visitas a médicos', null);
@@ -261,7 +273,9 @@ function renderHome() {
       return estadoVisita(a).orden - estadoVisita(b).orden;
     });
   const totalPac = todos.reduce((s, m) => s + pacientesTotal(m), 0);
-  const pendientes = todos.filter(m => estadoVisita(m).cls === 'late' || !ultimaVisita(m)).length;
+  const pendientes = todos.filter(motivoPendiente).length;
+  const listaActivos = lista.filter(m => !motivoPendiente(m));
+  const listaPendientes = lista.filter(motivoPendiente);
 
   view.innerHTML = `
     ${bannerInstalar()}
@@ -279,7 +293,13 @@ function renderHome() {
         <span>${todos.length} médico(s) · ${totalPac} paciente(s) referido(s)</span>
         <span>${pendientes} pendiente(s)</span>
       </div>
-      <div id="lista">${lista.map(itemMedico).join('') || '<div class="empty">Sin resultados.</div>'}</div>
+      <div id="lista">
+        ${listaActivos.map(itemMedico).join('') || (!lista.length ? '<div class="empty">Sin resultados.</div>' : q ? '' : '<div class="empty">No hay médicos activos: todos están en Pendientes.</div>')}
+        ${listaPendientes.length ? `
+          <div class="divisor" role="separator"><span>Pendientes (${listaPendientes.length})</span></div>
+          <p class="hint divisor-ayuda">Visita vencida, nuevos todavía no visitados o sin visita hace más de ${diasPendiente()} días.</p>
+          ${listaPendientes.map(itemMedico).join('')}` : ''}
+      </div>
     ` : `<div class="empty">Todavía no hay médicos cargados.<br>Toque <b>+ Nuevo médico</b> para comenzar.</div>`}
   `;
   $('#btn-nuevo').onclick = () => startWizard(pasosNuevoMedico(), {}, guardarNuevoMedico, 'Nuevo médico');
@@ -1124,6 +1144,8 @@ function renderAjustes() {
         <input class="field" id="c-rep" value="${esc(db.config.representante)}"></div>
       <div class="form-row"><label for="c-frec">Frecuencia de visita deseada (días)</label>
         <input class="field" id="c-frec" type="number" inputmode="numeric" min="1" value="${esc(frecuencia())}"></div>
+      <div class="form-row"><label for="c-dpend">Pasar a "Pendientes" a los médicos sin visita hace más de (días)</label>
+        <input class="field" id="c-dpend" type="number" inputmode="numeric" min="1" value="${esc(diasPendiente())}"></div>
       <h2 style="margin-top:18px">Pacientes</h2>
       <div class="form-row"><label for="c-fpac">Frecuencia de control de pacientes (días)</label>
         <input class="field" id="c-fpac" type="number" inputmode="numeric" min="1" value="${esc(db.config.frecControlPac)}"></div>
@@ -1194,6 +1216,7 @@ function renderAjustes() {
     e.preventDefault();
     db.config.representante = $('#c-rep').value.trim();
     db.config.frecuenciaDias = Math.max(1, parseInt($('#c-frec').value, 10) || 30);
+    db.config.diasPendiente = Math.max(1, parseInt($('#c-dpend').value, 10) || 45);
     db.config.frecControlPac = Math.max(1, parseInt($('#c-fpac').value, 10) || 30);
     db.config.mantDiasConc = Math.max(1, parseInt($('#c-mdc').value, 10) || 180);
     db.config.mantHorasConc = Math.max(0, parseInt($('#c-mhc').value, 10) || 0);
