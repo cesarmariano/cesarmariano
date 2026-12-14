@@ -108,7 +108,7 @@
     const c = so && document.querySelector(`[data-so="${so}"]`);
     if (c) { c.classList.add('actual'); c.parentNode.insertBefore(c, document.querySelector('[data-so]')); }
 
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   </script>
 </body>
 </html>

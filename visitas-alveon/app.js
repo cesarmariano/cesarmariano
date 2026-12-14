@@ -1195,6 +1195,7 @@ function renderAjustes() {
       <p class="value" style="margin-top:0">Alveon – Médicos y pacientes · <b>versión ${esc(self.ALVEON_VERSION)}</b>
         <span class="hint">(${fmtFecha((self.ALVEON_NOVEDADES[0] || {}).fecha)})</span></p>
       <p class="hint">Para comprobar que todos sus dispositivos tienen la misma versión, compare este número en cada uno.</p>
+      <button class="btn" id="c-buscar-act" style="margin-bottom:10px">Buscar actualización</button>
       <details class="novedades">
         <summary>Historial de versiones</summary>
         ${self.ALVEON_NOVEDADES.map(n => `<div class="visit"><div class="meta"><span>Versión ${esc(n.v)}</span><span class="hint">${fmtFecha(n.fecha)}</span></div>
@@ -1234,6 +1235,11 @@ function renderAjustes() {
     renderAjustes();
   };
   if ($('#c-redir')) $('#c-redir').onclick = conectarPorRedireccion;
+  $('#c-buscar-act').onclick = async () => {
+    const r = await buscarActualizacion();
+    if (r === '') toast('Ya tiene la última versión (' + self.ALVEON_VERSION + ').');
+    else if (r === null) toast('No se pudo consultar. Verifique la conexión.');
+  };
   $('#c-mail').onchange = () => {
     const v = $('#c-mail').value.trim().toLowerCase();
     if (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { toast('El correo no parece válido.'); return; }

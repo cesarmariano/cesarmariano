@@ -8,7 +8,8 @@ const FILES = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // "reload": al instalar una versión nueva se descargan los archivos del servidor, no de la caché del navegador.
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -20,15 +21,20 @@ self.addEventListener('activate', e => {
 });
 
 // Red primero, caché como respaldo: así las actualizaciones llegan apenas hay conexión.
+// "no-cache" obliga a consultar al servidor en cada apertura (si el archivo no cambió, la respuesta es mínima);
+// sin esto, el navegador reutilizaba la copia anterior hasta 10 minutos después de publicar una versión.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  const pedido = e.request.mode === 'navigate'
+    ? new Request(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
+    : new Request(e.request, { cache: 'no-cache' });
   e.respondWith(
-    fetch(e.request)
+    fetch(pedido)
       .then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy));
+        if (res.ok && !url.search) { const copia = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copia)); }
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
 });
