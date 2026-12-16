@@ -332,7 +332,10 @@ const CAMPOS_PACIENTE = ['nombre', 'dni', 'fechaNac', 'telefono', 'contactoNombr
   'presion', 'mascara', 'alqInicio', 'alqFin', 'cuota', 'estadoPago', 'ventaFecha', 'precio', 'garantiaHasta', 'proximoControl', 'proximoServicio'];
 
 function datosPaciente(p, v) {
-  return cambiar(p, Object.fromEntries(CAMPOS_PACIENTE.map(k => [k, v[k] ?? ''])));
+  const datos = Object.fromEntries(CAMPOS_PACIENTE.map(k => [k, v[k] ?? '']));
+  datos.telefono = normalizarTelefono(datos.telefono);
+  datos.contactoTel = normalizarTelefono(datos.contactoTel);
+  return cambiar(p, datos);
 }
 
 /* ---------- Ficha del paciente ---------- */

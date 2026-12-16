@@ -5,8 +5,9 @@
    - CORRECCIÓN: corrección de errores.
    Al publicar cambios: aumentar el número y agregar la entrada al principio de NOVEDADES.
    También lo usa sw.js para que cada dispositivo descargue la versión nueva. */
-self.ALVEON_VERSION = '2.7.1';
+self.ALVEON_VERSION = '2.8.0';
 self.ALVEON_NOVEDADES = [
+  { v: '2.8.0', fecha: '2026-12-16', cambios: ['PDF de médicos: nueva columna "Días y horarios de atención".', 'Los celulares se limpian y unifican (caracteres invisibles al copiar de WhatsApp, asteriscos, comas y el 9 de celular).', 'Perfil del médico: notas con fecha, independientes de las visitas.'] },
   { v: '2.7.1', fecha: '2026-12-14', cambios: ['Las versiones nuevas llegan apenas se abre la aplicación (antes podía tardar hasta 10 minutos).', 'Si hay una versión nueva, aparece un aviso con el botón "Actualizar".'] },
   { v: '2.7.0', fecha: '2026-12-14', cambios: ['Médicos: la lista se separa en activos y, debajo de un divisor, "Pendientes" (visita vencida, nuevos sin visitar o más de 45 días sin visita).', 'Ajustes: días sin visita para pasar a "Pendientes" (45 por defecto).'] },
   { v: '2.6.0', fecha: '2026-12-07', cambios: ['Pacientes: se ordenan por la última actividad (la más reciente primero), con opciones "Con avisos" y "Nombre".', 'Cada paciente muestra la etiqueta con la fecha de su última actividad.'] },

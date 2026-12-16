@@ -41,6 +41,8 @@ function normalizar(d) {
   d.config = { ...CONFIG_BASE, ...(d.config || {}) };
   d.pacientes = (d.pacientes || []).map(p => ({
     ...p, estado: p.estado || 'activo', actualizado: p.actualizado || p.creado || '',
+    ...(p.telefono ? { telefono: normalizarTelefono(p.telefono) } : {}),
+    ...(p.contactoTel ? { contactoTel: normalizarTelefono(p.contactoTel) } : {}),
     registros: (p.registros || []).map(r => ({ ...r, id: r.id || uid() }))
   }));
   d.medicos.forEach(m => {
@@ -48,7 +50,13 @@ function normalizar(d) {
     if (m.ubicacion !== undefined && m.direccion === undefined) { m.direccion = m.ubicacion; delete m.ubicacion; }
     m.direccion = m.direccion || ''; m.ciudad = m.ciudad || ''; m.provincia = m.provincia || '';
     m.proximaVisita = m.proximaVisita || '';
+    if (m.celular) m.celular = normalizarTelefono(m.celular);
     m.horarios = (m.horarios || []).map(h => ({ ...h, id: h.id || uid() }));
+    m.notasPerfil = (m.notasPerfil || []).map(n => ({ ...n, id: n.id || uid() }));
+    // Las notas que se cargaban al dar de alta un médico "por visitar" pasan a las notas del perfil.
+    if (m.notas && !m.notasPerfil.some(n => n.id === 'nota-' + m.id)) {
+      m.notasPerfil.push({ id: 'nota-' + m.id, fecha: String(m.creado || '').slice(0, 10), texto: m.notas, actualizado: m.creado || '' });
+    }
     m.visitas = (m.visitas || []).map(v => ({ ...v, id: v.id || uid() }));
     m.actualizado = m.actualizado || m.creado || '';
   });
@@ -89,7 +97,9 @@ function sellar(obj) {
   Object.keys(obj).forEach(k => { if (!CAMPOS_SIN_SELLO.includes(k)) obj.t[k] = t; });
   return obj;
 }
-const CAMPOS_SIN_SELLO = ['id', 't', 'creado', 'actualizado', 'visitas', 'registros', 'horarios'];
+const CAMPOS_SIN_SELLO = ['id', 't', 'creado', 'actualizado', 'visitas', 'registros', 'horarios', 'notasPerfil'];
+// Listas cuyos elementos se editan y borran por separado: por cada elemento gana su versión más reciente.
+const LISTAS_EDITABLES = ['horarios', 'notasPerfil'];
 
 // Elimina un médico o paciente dejando una marca de borrado que llega a los demás dispositivos.
 function marcarBorrado(obj, sub) {
@@ -125,7 +135,7 @@ function combinarLista(la, lb, sub, ctx) {
 function combinarFicha(a, b, sub, ctx) {
   const ra = a.actualizado || '', rb = b.actualizado || '';
   const res = { id: a.id, t: {} };
-  const claves = new Set([...Object.keys(a), ...Object.keys(b)].filter(k => !['id', 't', 'actualizado', sub, 'horarios'].includes(k)));
+  const claves = new Set([...Object.keys(a), ...Object.keys(b)].filter(k => !['id', 't', 'actualizado', sub, ...LISTAS_EDITABLES].includes(k)));
   // Fecha de un campo: la propia si se registró; en fichas de versiones anteriores (sin fechas por campo), la de la ficha.
   const fecha = (x, k) => (x.t ? x.t[k] || '' : x.actualizado || '');
   const propia = (x, k) => !!(x.t && x.t[k]);
@@ -148,22 +158,24 @@ function combinarFicha(a, b, sub, ctx) {
   const items = new Map();
   [...(a[sub] || []), ...(b[sub] || [])].forEach(v => items.set(v.id, v));
   res[sub] = res.borrado ? [] : [...items.values()];
-  if (a.horarios || b.horarios) {
+  for (const lista of LISTAS_EDITABLES) {
+    if (!a[lista] && !b[lista]) continue;
     const hs = new Map();
-    [...(a.horarios || []), ...(b.horarios || [])].forEach(h => {
+    [...(a[lista] || []), ...(b[lista] || [])].forEach(h => {
       const ya = hs.get(h.id);
       if (!ya || (h.actualizado || '') > (ya.actualizado || '')) hs.set(h.id, h);
     });
     if (ctx) {
       const sinFecha = h => JSON.stringify({ ...h, actualizado: undefined });
-      for (const ha of a.horarios || []) {
-        const hb = (b.horarios || []).find(x => x.id === ha.id);
+      for (const ha of a[lista] || []) {
+        const hb = (b[lista] || []).find(x => x.id === ha.id);
         if (hb && ha.actualizado > ctx.desde && hb.actualizado > ctx.desde && sinFecha(ha) !== sinFecha(hb)) {
-          ctx.conflictos.push({ sub, id: a.id, campo: 'horario', horarioId: ha.id, local: ha, remoto: hb, tLocal: ha.actualizado, tRemoto: hb.actualizado });
+          ctx.conflictos.push({ sub, id: a.id, campo: lista === 'horarios' ? 'horario' : 'nota', lista, itemId: ha.id,
+            local: ha, remoto: hb, tLocal: ha.actualizado, tRemoto: hb.actualizado });
         }
       }
     }
-    res.horarios = [...hs.values()];
+    res[lista] = [...hs.values()];
   }
   return res;
 }
@@ -186,6 +198,8 @@ const rangoHoras = h => (h.desde || h.hasta ? `${h.desde || '…'} a ${h.hasta |
 const diaHoy = () => DIAS[(new Date().getDay() + 6) % 7];
 const ordenHorarios = m => (m.horarios || []).filter(h => !h.borrado).sort((a, b) =>
   DIAS.indexOf(diasDe(a)[0]) - DIAS.indexOf(diasDe(b)[0]) || String(a.desde).localeCompare(String(b.desde)));
+// Notas del perfil (sin las borradas), de la más reciente a la más antigua.
+const notasDe = m => (m.notasPerfil || []).filter(n => !n.borrado).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
 const horariosHoy = m => ordenHorarios(m).filter(h => diasDe(h).includes(diaHoy()));
 
 /* ---------- Utilidades ---------- */
@@ -204,6 +218,28 @@ function diasEntre(desde, hasta) {
   return Math.round((p(hasta) - p(desde)) / 86400000);
 }
 const soloDigitos = s => String(s || '').replace(/\D/g, '');
+
+/* Unifica un número de celular. Al copiarlo de WhatsApp trae caracteres invisibles (marcas de dirección del texto,
+   espacios especiales) y a veces asteriscos o comas; eso se veía mal en el PDF. Resultado: "+54 9 3515930185".
+   En números de Argentina sin el 9 de celular se agrega (WhatsApp lo necesita), y se quita el 0 y el 15 locales. */
+function normalizarTelefono(raw) {
+  const texto = String(raw || '').normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '');
+  let d = texto.replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('00')) d = d.slice(2);
+  const conMas = texto.trim().replace(/^[*\s]+/, '').startsWith('+');
+  let resto = null;
+  if (d.startsWith('54') && (conMas || d.length >= 12)) resto = d.slice(2);
+  else if (!conMas && d.startsWith('0') && (d.length === 11 || d.length === 13)) resto = d.slice(1);
+  else if (!conMas && (d.length === 10 || d.length === 12)) resto = d;
+  if (resto === null) return conMas ? '+' + d : d;          // otro país o número incompleto: sólo se limpia
+  if (resto.startsWith('9')) resto = resto.slice(1);
+  if (resto.startsWith('0')) resto = resto.slice(1);
+  if (resto.length === 12) {                                  // característica + 15 + número: se quita el 15
+    for (const pos of [2, 3, 4]) if (resto.substr(pos, 2) === '15') { resto = resto.slice(0, pos) + resto.slice(pos + 2); break; }
+  }
+  return resto.length === 10 ? '+54 9 ' + resto : '+54 ' + resto;
+}
 const unicos = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 const frecuencia = () => Number(db.config.frecuenciaDias) || 30;
 
@@ -587,11 +623,12 @@ function guardarNuevoMedico(v) {
     id: uid(),
     nombre: v.nombre, especialidad: v.especialidad || '', institucion: v.institucion,
     provincia: v.provincia, ciudad: v.ciudad, direccion: v.direccion || '',
-    celular: v.celular || '', proximaVisita: v.proximaVisita || '',
+    celular: normalizarTelefono(v.celular), proximaVisita: v.proximaVisita || '',
     creado: ahora(), actualizado: ahora(),
     // "Nuevo o por visitar": se guarda sin visitas; las notas quedan como notas del médico.
     visitas: v.porVisitar ? [] : [{ id: uid(), fecha: v.fecha, pacientes: v.pacientes, notas: v.notas || '' }],
-    notas: v.porVisitar ? v.notas || '' : '',
+    // Las notas de un médico "por visitar" quedan como nota del perfil.
+    notasPerfil: v.porVisitar && v.notas ? [{ id: uid(), fecha: hoy(), texto: v.notas, actualizado: ahora() }] : [],
     horarios: v.dias ? [horarioDe(v)] : []
   };
   sellar(m);
@@ -641,13 +678,25 @@ function renderDetalle(id) {
       <button class="btn" id="btn-hor" style="margin-top:10px">+ Agregar horario</button>
     </div>
     <div class="card">
+      <h2>Notas</h2>
+      ${notasDe(m).map(n => `
+        <div class="visit">
+          <div class="meta"><span>${n.fecha ? fmtFecha(n.fecha) : 'Sin fecha'}</span></div>
+          <p style="white-space:pre-wrap">${esc(n.texto)}</p>
+          <div class="chips" style="margin-top:6px">
+            <button class="chip" data-nota-edit="${n.id}">Editar</button>
+            <button class="chip" data-nota-del="${n.id}">Borrar</button>
+          </div>
+        </div>`).join('') || '<p class="hint">Notas particulares del médico, independientes de las visitas.</p>'}
+      <button class="btn" id="btn-nota" style="margin-top:10px">+ Agregar nota</button>
+    </div>
+    <div class="card">
       <h2>Historial de visitas (${m.visitas.length})</h2>
       ${ordenVisitas(m).map(v => `
         <div class="visit">
           <div class="meta"><span>${fmtFecha(v.fecha)}</span><span>${v.pacientes} pac.</span></div>
           ${v.notas ? `<p>${esc(v.notas)}</p>` : ''}
         </div>`).join('') || '<p class="hint">Todavía no fue visitado. Use "Registrar visita" después de la primera visita.</p>'}
-      ${m.notas ? `<div class="label" style="margin-top:10px">Notas</div><p style="margin:2px 0 0;white-space:pre-wrap">${esc(m.notas)}</p>` : ''}
     </div>
     ${bloquePacientesMedico(m)}
     <div class="actions">
@@ -670,6 +719,21 @@ function renderDetalle(id) {
       m.actualizado = ahora(); save(); toast('Horario guardado.'); renderDetalle(m.id);
     }, h ? 'Editar horario' : 'Nuevo horario', () => renderDetalle(m.id));
   $('#btn-hor').onclick = () => editarHorario(null);
+  const editarNota = n => startWizard([{ q: n ? 'Editar nota' : 'Nueva nota', campos: [
+      { key: 'fecha', label: 'Fecha', type: 'date', required: true, def: hoy() },
+      { key: 'texto', label: 'Nota', type: 'textarea', required: true }
+    ] }], n ? { fecha: n.fecha, texto: n.texto } : {}, v => {
+      const nueva = { id: n ? n.id : uid(), fecha: v.fecha, texto: v.texto, actualizado: ahora() };
+      m.notasPerfil = n ? m.notasPerfil.map(x => (x.id === n.id ? nueva : x)) : [...(m.notasPerfil || []), nueva];
+      m.actualizado = ahora(); save(); toast('Nota guardada.'); renderDetalle(m.id);
+    }, n ? 'Editar nota' : 'Nueva nota', () => renderDetalle(m.id));
+  $('#btn-nota').onclick = () => editarNota(null);
+  view.querySelectorAll('[data-nota-edit]').forEach(b => (b.onclick = () => editarNota(m.notasPerfil.find(x => x.id === b.dataset.notaEdit))));
+  view.querySelectorAll('[data-nota-del]').forEach(b => (b.onclick = () => {
+    if (!confirm('¿Borrar esta nota?')) return;
+    m.notasPerfil = m.notasPerfil.map(x => (x.id === b.dataset.notaDel ? { id: x.id, borrado: true, actualizado: ahora() } : x));
+    m.actualizado = ahora(); save(); renderDetalle(m.id);
+  }));
   view.querySelectorAll('[data-hor-edit]').forEach(b => (b.onclick = () => editarHorario(m.horarios.find(x => x.id === b.dataset.horEdit))));
   view.querySelectorAll('[data-hor-del]').forEach(b => (b.onclick = () => {
     if (!confirm('¿Borrar este horario?')) return;
@@ -715,6 +779,7 @@ function renderEditar(id) {
   $('#fedit').onsubmit = e => {
     e.preventDefault();
     const nuevo = Object.fromEntries(campos.map(([k]) => [k, $('#e-' + k).value.trim()]));
+    nuevo.celular = normalizarTelefono(nuevo.celular);
     if (!nuevo.nombre || !nuevo.institucion) { $('#err').textContent = 'Nombre e institución son obligatorios.'; return; }
     cambiar(m, nuevo); save(); toast('Datos actualizados.'); renderDetalle(id);
   };
@@ -851,6 +916,15 @@ async function cargarLogo() {
   return logoCache;
 }
 
+// Días y horarios de atención para el PDF: "Mar, Jue 09:00–13:00", con el lugar si difiere de la institución.
+function horariosPDF(m) {
+  return ordenHorarios(m).map(h => {
+    const horas = h.desde || h.hasta ? ` ${h.desde || '…'}–${h.hasta || '…'}` : '';
+    const lugar = h.lugar && h.lugar.trim().toLowerCase() !== String(m.institucion || '').trim().toLowerCase() ? ` (${h.lugar})` : '';
+    return diasDe(h).join(', ') + horas + lugar;
+  }).join('\n');
+}
+
 async function generarPDF(f) {
   if (!window.jspdf) { toast('No se pudo cargar el generador de PDF.'); return; }
   const { filas, rango } = filasInforme(f);
@@ -859,24 +933,28 @@ async function generarPDF(f) {
   const conPeriodo = !!rango;
   const head = ['Nombre', 'Institución', 'Fecha última visita', 'Pacientes referidos (total)']
     .concat(conPeriodo ? ['Referidos en el período'] : [])
-    .concat(['Próxima visita', 'Ubicación', 'Provincia', 'Especialidad', 'Celular (WhatsApp)']);
+    .concat(['Próxima visita', 'Ubicación', 'Provincia', 'Especialidad', 'Días y horarios de atención', 'Celular (WhatsApp)']);
   const body = filas.map(r => [r.m.nombre, r.m.institucion, r.fecha ? fmtFecha(r.fecha) : 'Por visitar', String(r.pacientes)]
     .concat(conPeriodo ? [String(r.enPeriodo)] : [])
-    .concat([r.m.proximaVisita ? fmtFecha(r.m.proximaVisita) : '', [r.m.direccion, r.m.ciudad].filter(Boolean).join(', '), r.m.provincia, r.m.especialidad, r.m.celular]));
+    .concat([r.m.proximaVisita ? fmtFecha(r.m.proximaVisita) : '', [r.m.direccion, r.m.ciudad].filter(Boolean).join(', '), r.m.provincia, r.m.especialidad,
+      horariosPDF(r.m), normalizarTelefono(r.m.celular)]));
   const total = filas.reduce((s, r) => s + r.pacientes, 0);
   const totalPer = filas.reduce((s, r) => s + (r.enPeriodo || 0), 0);
-  const foot = ['Total', `${filas.length} médico(s)`, '', String(total)].concat(conPeriodo ? [String(totalPer)] : []).concat(['', '', '', '', '']);
+  const foot = ['Total', `${filas.length} médico(s)`, '', String(total)].concat(conPeriodo ? [String(totalPer)] : []).concat(['', '', '', '', '', '']);
   const centro = { halign: 'center' };
   const colStyles = { 2: { ...centro, cellWidth: 22 }, 3: { ...centro, cellWidth: 22 } };
   if (conPeriodo) colStyles[4] = { ...centro, cellWidth: 22 };
   colStyles[conPeriodo ? 5 : 4] = { ...centro, cellWidth: 20 };
+  const ultima = head.length - 1;
+  colStyles[ultima - 1] = { cellWidth: 40 };                     // días y horarios
+  colStyles[ultima] = { cellWidth: 29, overflow: 'visible' };    // celular, en una sola línea
 
   doc.autoTable({
     startY: y + 1,
     head: [head], body, foot: [foot], showFoot: 'lastPage',
     theme: 'grid',
-    styles: { fontSize: 8, cellPadding: 2, valign: 'middle' },
-    headStyles: { fillColor: [10, 31, 99], textColor: 255, halign: 'center', fontSize: 8 },
+    styles: { fontSize: 7.5, cellPadding: 1.8, valign: 'middle' },
+    headStyles: { fillColor: [10, 31, 99], textColor: 255, halign: 'center', fontSize: 7.5 },
     footStyles: { fillColor: [225, 236, 252], textColor: 20, fontStyle: 'bold' },
     alternateRowStyles: { fillColor: [245, 248, 250] },
     columnStyles: colStyles,
@@ -997,7 +1075,7 @@ let refrescarVista = () => irInicio();
 /* ---------- Datos distintos en dos dispositivos ---------- */
 const NOMBRES_CAMPO = {
   nombre: 'Nombre', especialidad: 'Especialidad', institucion: 'Institución', provincia: 'Provincia', ciudad: 'Ciudad',
-  direccion: 'Dirección', celular: 'Celular', proximaVisita: 'Próxima visita', horario: 'Horario de atención',
+  direccion: 'Dirección', celular: 'Celular', proximaVisita: 'Próxima visita', horario: 'Horario de atención', nota: 'Nota',
   dni: 'DNI', fechaNac: 'Fecha de nacimiento', telefono: 'Celular', contactoNombre: 'Familiar o cuidador', contactoTel: 'Celular del familiar',
   obraSocial: 'Obra social', afiliado: 'Número de afiliado', diagnostico: 'Diagnóstico', medicoId: 'Médico que lo refirió',
   tipo: 'Tipo de equipo', modalidad: 'Modalidad', marca: 'Marca', modelo: 'Modelo', serie: 'Número de serie', flujo: 'Flujo (L/min)',
@@ -1008,6 +1086,7 @@ const NOMBRES_CAMPO = {
 
 function textoValor(c, v) {
   if (c.campo === 'horario') return v.borrado ? '(horario borrado)' : [listaDias(diasDe(v)), rangoHoras(v), v.lugar, v.detalle].filter(Boolean).join(' · ');
+  if (c.campo === 'nota') return v.borrado ? '(nota borrada)' : [fmtFecha(v.fecha), v.texto].filter(Boolean).join(' · ');
   if (vacio(v)) return '(vacío)';
   if (c.campo === 'medicoId') return (db.medicos.find(m => m.id === v) || {}).nombre || v;
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return fmtFecha(v);
@@ -1060,8 +1139,8 @@ function aplicarElecciones(datos, elecciones) {
     const ficha = (c.sub === 'visitas' ? datos.medicos : datos.pacientes).find(x => x.id === c.id);
     if (!ficha) continue;
     const valor = lado === 'local' ? c.local : c.remoto;
-    if (c.campo === 'horario') {
-      ficha.horarios = (ficha.horarios || []).map(h => (h.id === c.horarioId ? { ...valor, actualizado: t } : h));
+    if (c.lista) {
+      ficha[c.lista] = (ficha[c.lista] || []).map(h => (h.id === c.itemId ? { ...valor, actualizado: t } : h));
     } else {
       if (valor === undefined) delete ficha[c.campo]; else ficha[c.campo] = valor;
       ficha.t = ficha.t || {}; ficha.t[c.campo] = t;
