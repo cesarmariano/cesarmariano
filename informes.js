@@ -1,14 +1,19 @@
 /* Informes en PDF y exportación de contactos (CSV). */
 'use strict';
 
-let filtrosInf = { informe: 'cuentas', desde: '', hasta: '', tipo: '', etapa: '', provincia: '', tipoAct: '' };
+let filtrosInf = { informe: 'cuentas', desde: '', hasta: '', clase: '', tipo: '', etapa: '', provincia: '', tipoAct: '' };
+
+/* Textos según la categoría elegida (cuentas, partners o ambas). */
+const nombreCol = () => ({ cuenta: 'Institución', partner: 'Partner' }[filtrosInf.clase] || 'Cuenta / partner');
+const plural = () => ({ cuenta: 'cuentas', partner: 'partners' }[filtrosInf.clase] || 'cuentas y partners');
+const baseInf = () => (filtrosInf.clase ? registros(filtrosInf.clase) : todas());
 
 function renderInformes() {
   seccion = 'informes';
   setHeader('Informes', null);
-  const todas = cuentas();
-  if (!todas.length) { view.innerHTML = '<div class="empty">Todavía no hay cuentas cargadas.</div>'; return; }
+  if (!todas().length) { view.innerHTML = '<div class="empty">Todavía no hay cuentas ni partners cargados.</div>'; return; }
   const f = filtrosInf;
+  const base = baseInf();
   const conPeriodo = f.informe !== 'cuentas' && f.informe !== 'contactos';
   const sel = (id, etiqueta, todasTxt, ops, v) => `<div class="form-row"><label for="${id}">${etiqueta}</label>
     <select class="field" id="${id}"><option value="">${todasTxt}</option>
@@ -18,9 +23,9 @@ function renderInformes() {
     <div class="card">
       <h2>Informe</h2>
       <div class="choice vertical" data-choice="i-informe">
-        ${[['cuentas', 'Listado de cuentas', 'Etapa, contactos decisores, última actividad y próximo seguimiento.'],
-           ['actividades', 'Actividades del período', 'Contactos, reuniones, cotizaciones, licitaciones, ventas, alquileres, garantías, soporte y consultas.'],
-           ['negocios', 'Cotizaciones, licitaciones, ventas y alquileres', 'Montos y estados, con totales por moneda.'],
+        ${[['cuentas', 'Listado de cuentas y partners', 'Etapa, contactos decisores, última actividad y próximo seguimiento.'],
+           ['actividades', 'Actividades del período', 'Contactos, reuniones, cotizaciones, licitaciones, ventas, alquileres, oportunidades, acuerdos, eventos, garantías, soporte y consultas.'],
+           ['negocios', 'Cotizaciones, licitaciones, oportunidades, ventas y alquileres', 'Montos y estados, con totales por moneda.'],
            ['contactos', 'Contactos (archivo CSV)', 'Para abrir en Excel o importar en Google Contactos.']]
           .map(([k, l, d]) => `<button type="button" class="${f.informe === k ? 'on' : ''}" data-val="${k}"><b>${l}</b><small>${d}</small></button>`).join('')}
       </div>
@@ -33,14 +38,16 @@ function renderInformes() {
         <div class="form-row"><label for="i-hasta">Hasta</label><input class="field" type="date" id="i-hasta" value="${esc(f.hasta)}"></div>
       </div>
       <div class="chips mb">${[['mes', 'Este mes'], ['trim', 'Últimos 3 meses'], ['anio', 'Este año'], ['todo', 'Todo']].map(([k, l]) => `<button type="button" class="chip" data-per="${k}">${l}</button>`).join('')}</div>` : ''}
-      ${sel('i-tipo', 'Tipo de institución', 'Todos', unicos(todas.map(c => c.tipo)), f.tipo)}
-      ${sel('i-etapa', 'Etapa', 'Todas', ETAPAS.filter(e => todas.some(c => c.etapa === e[0])), f.etapa)}
-      ${sel('i-prov', 'Provincia', 'Todas', unicos(todas.map(c => c.provincia)), f.provincia)}
+      ${partners().length ? sel('i-clase', 'Categoría', 'Cuentas y partners', [['cuenta', 'Sólo cuentas'], ['partner', 'Sólo partners']], f.clase) : ''}
+      ${sel('i-tipo', 'Tipo', 'Todos', unicos(base.map(c => c.tipo)), f.tipo)}
+      ${sel('i-etapa', 'Etapa', 'Todas', [...ETAPAS, ...ETAPAS_PARTNER].filter(e => base.some(c => c.etapa === e[0])), f.etapa)}
+      ${sel('i-prov', 'Provincia', 'Todas', unicos(base.map(c => c.provincia)), f.provincia)}
       ${f.informe === 'actividades' ? sel('i-tact', 'Tipo de actividad', 'Todas', Object.entries(TIPOS_ACT).map(([k, v]) => [k, v.l]), f.tipoAct) : ''}
       <button class="btn primary" type="submit">${f.informe === 'contactos' ? 'Descargar CSV' : 'Generar PDF'}</button>
     </form>`;
 
   conectarCampos(view);
+  if ($('#i-clase')) $('#i-clase').onchange = () => { leerFiltros(); renderInformes(); };
   $('#i-informe').onchange = e => { leerFiltros(); filtrosInf.informe = e.target.value || 'cuentas'; renderInformes(); };
   view.querySelectorAll('[data-per]').forEach(b => (b.onclick = () => {
     const h = hoy(), [y, m] = h.split('-');
@@ -61,16 +68,17 @@ function renderInformes() {
 
 function leerFiltros() {
   const v = id => ($('#' + id) ? $('#' + id).value : '');
-  Object.assign(filtrosInf, { desde: v('i-desde'), hasta: v('i-hasta'), tipo: v('i-tipo'), etapa: v('i-etapa'), provincia: v('i-prov'), tipoAct: v('i-tact') });
+  Object.assign(filtrosInf, { desde: v('i-desde'), hasta: v('i-hasta'), clase: v('i-clase'), tipo: v('i-tipo'), etapa: v('i-etapa'), provincia: v('i-prov'), tipoAct: v('i-tact') });
 }
 
-const cuentasFiltradas = () => cuentas()
+const cuentasFiltradas = () => baseInf()
   .filter(c => (!filtrosInf.tipo || c.tipo === filtrosInf.tipo) && (!filtrosInf.etapa || c.etapa === filtrosInf.etapa) && (!filtrosInf.provincia || c.provincia === filtrosInf.provincia))
   .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
 function descripcionFiltros(conPeriodo) {
   const f = filtrosInf, p = [];
   if (conPeriodo) p.push(f.desde || f.hasta ? `Período: ${f.desde ? fmtFecha(f.desde) : 'inicio'} a ${f.hasta ? fmtFecha(f.hasta) : 'hoy'}` : 'Período: todo');
+  if (f.clase) p.push(`Categoría: ${f.clase === 'partner' ? 'partners' : 'cuentas'}`);
   if (f.tipo) p.push(`Tipo: ${f.tipo}`);
   if (f.etapa) p.push(`Etapa: ${etapaTxt(f.etapa)}`);
   if (f.provincia) p.push(`Provincia: ${f.provincia}`);
@@ -88,8 +96,8 @@ const ESTILO_TABLA = {
 
 async function pdfCuentas() {
   const lista = cuentasFiltradas();
-  if (!lista.length) { toast('No hay cuentas con esos filtros.'); return; }
-  const { doc, y } = await nuevoPDF('landscape', 'Listado de cuentas B2B', descripcionFiltros(false));
+  if (!lista.length) { toast(`No hay ${plural()} con esos filtros.`); return; }
+  const { doc, y } = await nuevoPDF('landscape', `Listado de ${plural()} B2B`, descripcionFiltros(false));
   const body = lista.map(c => {
     const dec = decisores(c).map(x => x.nombre + (x.cargo ? ` (${x.cargo})` : '')).join('\n');
     const seg = proximoSeguimiento(c);
@@ -98,17 +106,17 @@ async function pdfCuentas() {
   });
   doc.autoTable({
     ...ESTILO_TABLA, startY: y + 1,
-    head: [['Institución', 'Tipo', 'Etapa', 'Ubicación', 'Contactos', 'Decisores', 'Productos de interés', 'Última actividad', 'Próximo seguimiento']],
-    body, foot: [[`Total: ${lista.length} cuenta(s)`, '', '', '', String(lista.reduce((s, c) => s + contactosDe(c).length, 0)), '', '', '', '']], showFoot: 'lastPage',
+    head: [[nombreCol(), 'Tipo', 'Etapa', 'Ubicación', 'Contactos', 'Decisores', 'Productos de interés', 'Última actividad', 'Próximo seguimiento']],
+    body, foot: [[`Total: ${lista.length} registro(s)`, '', '', '', String(lista.reduce((s, c) => s + contactosDe(c).length, 0)), '', '', '', '']], showFoot: 'lastPage',
     columnStyles: { 0: { fontStyle: 'bold', cellWidth: 45 }, 4: { halign: 'center', cellWidth: 18 }, 7: { halign: 'center', cellWidth: 20 }, 8: { halign: 'center', cellWidth: 22 } },
     didDrawPage: () => piePagina(doc)
   });
-  await entregarPDF(doc, `alveon-b2b-cuentas-${hoy()}.pdf`, 'Cuentas B2B – Alveon');
+  await entregarPDF(doc, `alveon-b2b-${filtrosInf.clase === 'partner' ? 'partners' : 'cuentas'}-${hoy()}.pdf`, `${plural()[0].toUpperCase() + plural().slice(1)} B2B – Alveon`);
 }
 
 async function pdfActividades(soloNegocios) {
   const f = filtrosInf;
-  const NEG = ['propuesta', 'licitacion', 'venta', 'alquiler'];
+  const NEG = ['propuesta', 'licitacion', 'licitacionConj', 'oportunidad', 'venta', 'alquiler'];
   const filas = [];
   cuentasFiltradas().forEach(c => actividadesDe(c).forEach(a => {
     if (f.desde && a.fecha < f.desde) return;
@@ -124,14 +132,14 @@ async function pdfActividades(soloNegocios) {
   if (soloNegocios) {
     const body = filas.map(({ c, a }) => {
       const d = a.datos || {};
-      return [fmtFecha(a.fecha), c.nombre, tipoActTxt(a.tipo), d.numero || d.comprobante || '', (d.productos || []).join(', '),
+      return [fmtFecha(a.fecha), c.nombre + (d.cliente ? `\nCliente: ${d.cliente}` : ''), tipoActTxt(a.tipo), d.numero || d.comprobante || '', (d.productos || []).join(', '),
         d.cantidad ? String(d.cantidad) : '', fmtMonto(d.monto, d.moneda) + (a.tipo === 'alquiler' && d.monto !== '' && d.monto != null ? ' /mes' : ''),
         d.estado || (a.tipo === 'venta' ? 'Concretada' : a.tipo === 'alquiler' ? 'Vigente' : ''),
         d.apertura ? `Apertura ${fmtFecha(d.apertura)}` : d.validez ? `Validez ${fmtFecha(d.validez)}` : d.fin ? `Fin ${fmtFecha(d.fin)}` : ''];
     });
     doc.autoTable({
       ...ESTILO_TABLA, startY: y + 1,
-      head: [['Fecha', 'Institución', 'Tipo', 'N.º / comprobante', 'Productos', 'Cant.', 'Monto', 'Estado', 'Fechas clave']],
+      head: [['Fecha', nombreCol(), 'Tipo', 'N.º / comprobante', 'Productos', 'Cant.', 'Monto', 'Estado', 'Fechas clave']],
       body, columnStyles: { 0: { halign: 'center', cellWidth: 20 }, 1: { fontStyle: 'bold', cellWidth: 42 }, 5: { halign: 'center', cellWidth: 12 }, 6: { halign: 'right', cellWidth: 30 } },
       didDrawPage: () => piePagina(doc)
     });
@@ -159,7 +167,7 @@ async function pdfActividades(soloNegocios) {
       a.detalle || '', a.segFecha ? `${fmtFecha(a.segFecha)}${a.segHecho ? ' (hecho)' : ''}${a.segTexto ? ' – ' + a.segTexto : ''}` : '']);
     doc.autoTable({
       ...ESTILO_TABLA, startY: y + 1,
-      head: [['Fecha', 'Institución', 'Actividad', 'Contactos', 'Datos', 'Detalle', 'Seguimiento']],
+      head: [['Fecha', nombreCol(), 'Actividad', 'Contactos', 'Datos', 'Detalle', 'Seguimiento']],
       body, columnStyles: { 0: { halign: 'center', cellWidth: 20 }, 1: { fontStyle: 'bold', cellWidth: 40 }, 2: { cellWidth: 32 }, 3: { cellWidth: 32 }, 6: { cellWidth: 32 } },
       didDrawPage: () => piePagina(doc)
     });
@@ -175,10 +183,10 @@ async function pdfActividades(soloNegocios) {
   await entregarPDF(doc, `alveon-b2b-${soloNegocios ? 'negocios' : 'actividades'}-${hoy()}.pdf`, titulo + ' – Alveon');
 }
 
-/* Ficha completa de una cuenta. */
+/* Ficha completa de una cuenta o de un partner. */
 async function fichaCuentaPDF(c) {
   if (!window.jspdf) { toast('No se pudo cargar el generador de PDF.'); return; }
-  const { doc, y, pageW } = await nuevoPDF('portrait', 'Ficha de cuenta B2B', '');
+  const { doc, y, pageW } = await nuevoPDF('portrait', perfil(c).fichaPDF, '');
   let yy = y + 4;
   doc.setFontSize(14); doc.setTextColor(10, 31, 99);
   doc.text(c.nombre, 14, yy); yy += 6;
@@ -186,7 +194,7 @@ async function fichaCuentaPDF(c) {
   const datos = [
     ['Tipo', c.tipo], ['Etapa', etapaTxt(c.etapa)], ['Ubicación', ubicacionTexto(c)], ['CUIT', c.cuit],
     ['Teléfono', c.telefono], ['WhatsApp', c.celular], ['Correo', c.email], ['Sitio web', c.web],
-    ['Productos de interés', c.interes.join(', ')], ['Notas', c.notas]
+    [perfil(c).interesL, c.interes.join(', ')], ['Notas', c.notas]
   ].filter(([, v]) => v);
   doc.autoTable({
     startY: yy, body: datos, theme: 'plain', styles: { fontSize: 9, cellPadding: 1.2 },
@@ -280,11 +288,11 @@ function piePagina(doc) {
 
 /* ---------- Contactos en CSV ---------- */
 function exportarContactosCSV() {
-  const filas = [['Institución', 'Tipo', 'Etapa', 'Provincia', 'Ciudad', 'Nombre', 'Cargo', 'Área', 'Rol', 'Correo', 'Celular', 'Teléfono']];
+  const filas = [['Cuenta / partner', 'Categoría', 'Tipo', 'Etapa', 'Provincia', 'Ciudad', 'Nombre', 'Cargo', 'Área', 'Rol', 'Correo', 'Celular', 'Teléfono']];
   cuentasFiltradas().forEach(c => {
-    if (c.email || c.telefono || c.celular) filas.push([c.nombre, c.tipo, etapaTxt(c.etapa), c.provincia, c.ciudad, '(general)', '', '', '', c.email, c.celular, c.telefono]);
+    if (c.email || c.telefono || c.celular) filas.push([c.nombre, (claseDe(c) === 'partner' ? 'Partner' : 'Cuenta'), c.tipo, etapaTxt(c.etapa), c.provincia, c.ciudad, '(general)', '', '', '', c.email, c.celular, c.telefono]);
     contactosDe(c).sort(ordenContactos).forEach(x =>
-      filas.push([c.nombre, c.tipo, etapaTxt(c.etapa), c.provincia, c.ciudad, x.nombre, x.cargo, x.area, rolTxt(x.rol), x.email, x.celular, x.telefono]));
+      filas.push([c.nombre, (claseDe(c) === 'partner' ? 'Partner' : 'Cuenta'), c.tipo, etapaTxt(c.etapa), c.provincia, c.ciudad, x.nombre, x.cargo, x.area, rolTxt(x.rol), x.email, x.celular, x.telefono]));
   });
   if (filas.length === 1) { toast('No hay contactos con esos filtros.'); return; }
   const csv = filas.map(f => f.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');

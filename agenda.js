@@ -1,4 +1,5 @@
-/* Agenda: seguimientos, licitaciones, cotizaciones, contratos, garantías y casos de soporte pendientes. */
+/* Agenda: seguimientos, licitaciones, oportunidades, cotizaciones, contratos, acuerdos, garantías y casos de soporte pendientes
+   de cuentas y partners. */
 'use strict';
 
 let agendaTodo = false;
@@ -6,14 +7,15 @@ let agendaTodo = false;
 function itemsAgenda() {
   const h = hoy();
   const lim = n => sumarDias(h, n);
-  const g = { seg: [], lic: [], prop: [], alq: [], gar: [], sop: [] };
-  cuentas().forEach(c => actividadesDe(c).forEach(a => {
+  const g = { seg: [], lic: [], opo: [], prop: [], alq: [], gar: [], sop: [] };
+  todas().forEach(c => actividadesDe(c).forEach(a => {
     const d = a.datos || {};
     const base = { c, a };
     if (a.segFecha && !a.segHecho && (agendaTodo || a.segFecha <= lim(14))) g.seg.push({ ...base, fecha: a.segFecha });
-    if (a.tipo === 'licitacion' && ABIERTOS.includes(d.estado)) g.lic.push({ ...base, fecha: d.apertura || '' });
+    if (['licitacion', 'licitacionConj'].includes(a.tipo) && ABIERTOS.includes(d.estado)) g.lic.push({ ...base, fecha: d.apertura || '' });
+    if (a.tipo === 'oportunidad' && ABIERTOS.includes(d.estado)) g.opo.push({ ...base, fecha: a.segHecho ? '' : a.segFecha || '' });
     if (a.tipo === 'propuesta' && ABIERTOS.includes(d.estado) && (agendaTodo || !d.validez || d.validez <= lim(15))) g.prop.push({ ...base, fecha: d.validez || '' });
-    if (a.tipo === 'alquiler' && d.fin && d.fin >= sumarDias(h, -30) && (agendaTodo || d.fin <= lim(60))) g.alq.push({ ...base, fecha: d.fin });
+    if (((a.tipo === 'alquiler') || (a.tipo === 'acuerdo' && !['Vencido', 'Rescindido'].includes(d.estado))) && d.fin && d.fin >= sumarDias(h, -30) && (agendaTodo || d.fin <= lim(60))) g.alq.push({ ...base, fecha: d.fin });
     if (a.tipo === 'garantia' && d.vence && d.estado !== 'Cerrada' && d.vence >= sumarDias(h, -30) && (agendaTodo || d.vence <= lim(60))) g.gar.push({ ...base, fecha: d.vence });
     if ((a.tipo === 'soporte' || a.tipo === 'consulta') && ABIERTOS.includes(d.estado)) g.sop.push({ ...base, fecha: a.fecha });
   }));
@@ -38,7 +40,7 @@ function renderAgenda() {
       <h2>${titulo} <span class="hint">(${lista.length})</span></h2>
       ${lista.map(fn).join('') || `<p class="hint">${vacio}</p>`}
     </div>`;
-  const cab = it => `<div class="name">${esc(it.c.nombre)}</div>`;
+  const cab = it => `<div class="name">${esc(it.c.nombre)}${claseDe(it.c) === 'partner' ? ' <span class="pill neutral">Partner</span>' : ''}</div>`;
   const total = Object.values(g).reduce((s, l) => s + l.length, 0);
 
   view.innerHTML = `
@@ -46,7 +48,7 @@ function renderAgenda() {
       <button data-todo="0" class="${agendaTodo ? '' : 'on'}">Próximos días</button>
       <button data-todo="1" class="${agendaTodo ? 'on' : ''}">Todo lo pendiente</button>
     </div>
-    ${!cuentas().length ? '<div class="empty">Todavía no hay cuentas cargadas.</div>' : !total ? '<div class="empty">No hay pendientes. </div>' : ''}
+    ${!todas().length ? '<div class="empty">Todavía no hay cuentas ni partners cargados.</div>' : !total ? '<div class="empty">No hay pendientes. </div>' : ''}
     ${bloque('Seguimientos', g.seg, it => `
       <div class="agenda-item" data-cuenta="${it.c.id}">
         ${cab(it)}
@@ -58,18 +60,24 @@ function renderAgenda() {
     ${bloque('Licitaciones en curso', g.lic, it => `
       <div class="agenda-item" data-cuenta="${it.c.id}">${cab(it)}
         <div class="sub">${esc(resumenDatos(it.a))}</div>
-        <div class="pills">${pillFecha(it.fecha, 'Apertura')}<span class="pill warn">${esc(it.a.datos.estado)}</span></div></div>`,
+        <div class="pills">${pillFecha(it.fecha, 'Apertura')}<span class="pill warn">${esc(it.a.datos.estado)}</span>${it.a.tipo === 'licitacionConj' ? '<span class="pill info">Conjunta</span>' : ''}</div></div>`,
       'Sin licitaciones en curso.')}
+    ${bloque('Oportunidades abiertas con partners', g.opo, it => `
+      <div class="agenda-item" data-cuenta="${it.c.id}">${cab(it)}
+        <div class="sub">${esc(resumenDatos(it.a)) || 'Oportunidad del ' + fmtFecha(it.a.fecha)}</div>
+        <div class="pills">${it.fecha ? pillFecha(it.fecha, 'Seguimiento') : ''}<span class="pill warn">${esc(it.a.datos.estado)}</span>
+          <button class="btn small" data-editar="${it.c.id}|${it.a.id}">Actualizar estado</button></div></div>`,
+      'Sin oportunidades abiertas.')}
     ${bloque('Cotizaciones por vencer o sin respuesta', g.prop, it => `
       <div class="agenda-item" data-cuenta="${it.c.id}">${cab(it)}
         <div class="sub">${esc(resumenDatos(it.a))}</div>
         <div class="pills">${pillFecha(it.fecha, 'Validez')}<span class="pill warn">${esc(it.a.datos.estado)}</span></div></div>`,
       agendaTodo ? 'Sin cotizaciones abiertas.' : 'Sin cotizaciones por vencer en los próximos 15 días.')}
-    ${bloque('Contratos de alquiler por vencer', g.alq, it => `
+    ${bloque('Contratos y acuerdos por vencer', g.alq, it => `
       <div class="agenda-item" data-cuenta="${it.c.id}">${cab(it)}
         <div class="sub">${esc(resumenDatos(it.a))}</div>
-        <div class="pills">${pillFecha(it.fecha, 'Fin del contrato')}</div></div>`,
-      agendaTodo ? 'Sin contratos con fecha de fin.' : 'Sin contratos que venzan en los próximos 60 días.')}
+        <div class="pills">${pillFecha(it.fecha, it.a.tipo === 'acuerdo' ? 'Fin del acuerdo' : 'Fin del contrato')}</div></div>`,
+      agendaTodo ? 'Sin contratos ni acuerdos con fecha de fin.' : 'Sin contratos ni acuerdos que venzan en los próximos 60 días.')}
     ${bloque('Garantías por vencer', g.gar, it => `
       <div class="agenda-item" data-cuenta="${it.c.id}">${cab(it)}
         <div class="sub">${esc(resumenDatos(it.a))}</div>

@@ -14,6 +14,13 @@ const ETAPAS = [
   ['propuesta', 'Cotización'], ['licitacion', 'Licitación'], ['negociacion', 'Negociación'],
   ['cliente', 'Cliente'], ['perdida', 'Perdida / sin interés']
 ];
+/* Partners: asociados, socios para licitaciones, difusión y otras alianzas de desarrollo de negocio. */
+const TIPOS_PARTNER = ['Asociado para un negocio', 'Socio para licitación', 'Difusión y eventos', 'Distribuidor / representante',
+  'Empresa de servicios', 'Consultor / intermediario', 'Otro'];
+const ETAPAS_PARTNER = [
+  ['exploracion', 'Exploración'], ['conversacion', 'Conversaciones'], ['acuerdo', 'Acuerdo en negociación'],
+  ['activa', 'Alianza activa'], ['pausada', 'Pausada / finalizada']
+];
 const ROLES = [['decisor', 'Decisor'], ['influye', 'Influye en la decisión'], ['no', 'No decide']];
 const CARGOS = ['Director médico', 'Gerente general', 'Gerente de prestaciones', 'Jefe de compras', 'Auditor médico',
   'Jefe de neumonología', 'Jefe de enfermería', 'Ingeniería clínica', 'Farmacia', 'Administración', 'Secretaría'];
@@ -25,7 +32,7 @@ const PROVINCIAS = ['Buenos Aires', 'CABA', 'Catamarca', 'Chaco', 'Chubut', 'Có
   'Tierra del Fuego', 'Tucumán'];
 const MONEDAS = ['ARS', 'USD'];
 const REMITENTE_BASE = 'cotizaciones.alveon@gmail.com';
-const VERSION = '1.8 (18/11/2026)';
+const VERSION = '1.9 (17/12/2026)';
 
 /* Tipos de actividad. "etapa": etapa comercial a la que avanza la cuenta al registrarla.
    "campos": datos propios del tipo (además de fecha, contactos, detalle y seguimiento). */
@@ -33,9 +40,9 @@ const C_PRODUCTOS = { k: 'productos', l: 'Productos', t: 'multi', opsFn: () => p
 const C_MONTO = { k: 'monto', l: 'Monto total', t: 'number' };
 const C_MONEDA = { k: 'moneda', l: 'Moneda', t: 'choice', ops: MONEDAS, def: 'ARS' };
 const TIPOS_ACT = {
-  contacto: { l: 'Contacto inicial', etapa: 'contacto', campos: [
+  contacto: { l: 'Contacto inicial', etapa: 'contacto', etapaP: 'exploracion', campos: [
     { k: 'canal', l: 'Canal', t: 'choice', ops: ['Presencial', 'Teléfono', 'Correo', 'WhatsApp', 'Congreso / evento', 'Referido'] }] },
-  reunion: { l: 'Reunión', etapa: 'reunion', campos: [
+  reunion: { l: 'Reunión', etapa: 'reunion', etapaP: 'conversacion', campos: [
     { k: 'modalidad', l: 'Modalidad', t: 'choice', ops: ['Presencial', 'Virtual', 'Telefónica'] },
     { k: 'lugar', l: 'Lugar o enlace', t: 'text' },
     { k: 'resultado', l: 'Resultado', t: 'choice', ops: ['Positivo', 'Neutro', 'Negativo'] }] },
@@ -71,10 +78,59 @@ const TIPOS_ACT = {
   whatsapp: { l: 'WhatsApp', campos: [] },
   difusion: { l: 'Difusión masiva', campos: [
     { k: 'canal', l: 'Canal', t: 'choice', ops: ['Correo', 'WhatsApp'] }, { k: 'asunto', l: 'Asunto', t: 'text' }] },
-  otra: { l: 'Otra', campos: [] }
+  otra: { l: 'Otra', campos: [] },
+  // Actividades propias de los partners
+  oportunidad: { l: 'Oportunidad de negocio', etapaP: 'conversacion', campos: [
+    { k: 'cliente', l: 'Cliente o institución destinataria', t: 'text', sugFn: () => unicos(cuentas().map(c => c.nombre)) },
+    C_PRODUCTOS, { k: 'monto', l: 'Monto estimado', t: 'number' }, C_MONEDA,
+    { k: 'estado', l: 'Estado', t: 'choice', ops: ['Identificada', 'En evaluación', 'En curso', 'Ganada', 'Perdida'], def: 'Identificada' }] },
+  licitacionConj: { l: 'Licitación conjunta', etapaP: 'acuerdo', campos: [
+    { k: 'cliente', l: 'Organismo o institución que licita', t: 'text', sugFn: () => unicos(cuentas().map(c => c.nombre)) },
+    { k: 'numero', l: 'Número o expediente', t: 'text' },
+    { k: 'rolAlveon', l: 'Rol de Alveon', t: 'choice', ops: ['Oferente principal', 'Socio en la oferta', 'Proveedor del oferente'] },
+    C_PRODUCTOS, { k: 'apertura', l: 'Fecha de apertura', t: 'date' }, C_MONTO, C_MONEDA,
+    { k: 'estado', l: 'Estado', t: 'choice', ops: ['En preparación', 'Presentada', 'Preadjudicada', 'Adjudicada', 'No adjudicada', 'Desierta'], def: 'En preparación' }] },
+  acuerdo: { l: 'Acuerdo o convenio', etapaP: 'acuerdo', campos: [
+    { k: 'tipoAcuerdo', l: 'Tipo de acuerdo', t: 'choice', ops: ['Carta de intención', 'Convenio de colaboración', 'Unión transitoria (UT)', 'Representación', 'Acuerdo comercial'] },
+    { k: 'inicio', l: 'Vigencia desde', t: 'date' }, { k: 'fin', l: 'Vigencia hasta', t: 'date' },
+    { k: 'estado', l: 'Estado', t: 'choice', ops: ['En negociación', 'Firmado', 'Vencido', 'Rescindido'], def: 'En negociación' }] },
+  evento: { l: 'Difusión o evento', etapaP: 'conversacion', campos: [
+    { k: 'modalidad', l: 'Tipo', t: 'choice', ops: ['Congreso', 'Jornada', 'Feria / exposición', 'Charla / capacitación', 'Webinar', 'Visita institucional'] },
+    { k: 'lugar', l: 'Lugar o enlace', t: 'text' }, C_PRODUCTOS,
+    { k: 'asistentes', l: 'Asistentes aproximados', t: 'number' },
+    { k: 'resultado', l: 'Resultado', t: 'choice', ops: ['Positivo', 'Neutro', 'Negativo'] }] }
+};
+
+/* Categorías de registros: cuentas (instituciones) y partners. */
+const CLASES = {
+  cuenta: {
+    sec: 'cuentas', titulo: 'Cuentas B2B', uno: 'cuenta', una: 'una cuenta', nuevo: 'Nueva cuenta', creado: 'Cuenta creada.', actualizado: 'Cuenta actualizada.',
+    eliminado: 'Cuenta eliminada.', tipos: TIPOS_CUENTA, etapas: ETAPAS, etapaDef: 'prospecto', etapaL: 'Etapa comercial',
+    nombreL: 'Nombre de la institución', nombrePh: 'Por ejemplo: Sanatorio del Sur', tipoL: 'Tipo', tipoDef: 'Institución',
+    telL: 'Teléfono de la institución', waL: 'WhatsApp de la institución', interesL: 'Productos de interés',
+    buscarPh: 'Buscar institución, contacto, cargo o ciudad', fichaPDF: 'Ficha de cuenta B2B',
+    vacio: 'Todavía no hay cuentas cargadas.<br>Toque <b>+ Nueva cuenta</b> para cargar una obra social, hospital, sanatorio, clínica u otro prestador.',
+    gruposAct: [['Comercial', ['contacto', 'reunion', 'propuesta', 'licitacion']],
+      ['Operaciones', ['venta', 'alquiler', 'garantia', 'soporte', 'consulta']],
+      ['Comunicaciones', ['llamada', 'email', 'whatsapp', 'otra']]],
+    cierre: 'cliente', descarte: 'perdida', claveEtapa: 'etapa'
+  },
+  partner: {
+    sec: 'partners', titulo: 'Partners', uno: 'partner', una: 'un partner', nuevo: 'Nuevo partner', creado: 'Partner creado.', actualizado: 'Partner actualizado.',
+    eliminado: 'Partner eliminado.', tipos: TIPOS_PARTNER, etapas: ETAPAS_PARTNER, etapaDef: 'exploracion', etapaL: 'Estado de la alianza',
+    nombreL: 'Nombre del partner (empresa o persona)', nombrePh: 'Por ejemplo: Ingeniería Médica del Centro', tipoL: 'Tipo de alianza', tipoDef: 'Partner',
+    telL: 'Teléfono', waL: 'WhatsApp', interesL: 'Productos y servicios involucrados',
+    buscarPh: 'Buscar partner, contacto u oportunidad', fichaPDF: 'Ficha de partner',
+    vacio: 'Todavía no hay partners cargados.<br>Toque <b>+ Nuevo partner</b> para cargar un asociado, un socio para una licitación o una alianza de difusión.',
+    gruposAct: [['Desarrollo de negocio', ['contacto', 'reunion', 'oportunidad', 'licitacionConj', 'acuerdo']],
+      ['Difusión', ['evento']],
+      ['Comunicaciones', ['llamada', 'email', 'whatsapp', 'otra']]],
+    cierre: 'activa', descarte: 'pausada', claveEtapa: 'etapaP'
+  }
 };
 // Estados que indican que una actividad sigue abierta (para la agenda).
-const ABIERTOS = ['Enviada', 'En evaluación', 'En preparación', 'Presentada', 'Preadjudicada', 'Abierto', 'En curso', 'Pendiente', 'Reclamo en curso'];
+const ABIERTOS = ['Enviada', 'En evaluación', 'En preparación', 'Presentada', 'Preadjudicada', 'Abierto', 'En curso', 'Pendiente', 'Reclamo en curso',
+  'Identificada', 'En negociación'];
 
 /* ---------- Almacenamiento ---------- */
 const ahora = () => new Date().toISOString();
@@ -99,7 +155,8 @@ function normalizar(d) {
   if (!Array.isArray(d.config.productos) || !d.config.productos.length) d.config.productos = PRODUCTOS_BASE.slice();
   d.cuentas.forEach(c => {
     c.actualizado = c.actualizado || c.creado || '';
-    c.etapa = c.etapa || 'prospecto';
+    c.clase = c.clase === 'partner' ? 'partner' : 'cuenta';
+    c.etapa = c.etapa || CLASES[c.clase].etapaDef;
     c.interes = Array.isArray(c.interes) ? c.interes : [];
     c.contactos = (c.contactos || []).map(x => ({ ...x, id: x.id || uid(), actualizado: x.actualizado || c.actualizado }));
     c.actividades = (c.actividades || []).map(x => ({ ...x, id: x.id || uid(), datos: x.datos || {}, contactos: x.contactos || [], actualizado: x.actualizado || c.actualizado }));
@@ -121,7 +178,12 @@ function save() {
   pintarNube();
 }
 
-const cuentas = () => db.cuentas.filter(c => !c.borrado);
+const claseDe = c => (c.clase === 'partner' ? 'partner' : 'cuenta');
+const perfil = c => CLASES[claseDe(c)];
+const todas = () => db.cuentas.filter(c => !c.borrado);
+const registros = clase => todas().filter(c => claseDe(c) === clase);
+const cuentas = () => registros('cuenta');
+const partners = () => registros('partner');
 const findCuenta = id => db.cuentas.find(c => c.id === id && !c.borrado);
 const contactosDe = c => (c.contactos || []).filter(x => !x.borrado);
 const actividadesDe = c => (c.actividades || []).filter(x => !x.borrado).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.actualizado || '').localeCompare(a.actualizado || ''));
@@ -171,7 +233,7 @@ function diasEntre(desde, hasta) {
 }
 const soloDigitos = s => String(s || '').replace(/\D/g, '');
 const unicos = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-const etapaTxt = k => (ETAPAS.find(e => e[0] === k) || ['', k])[1];
+const etapaTxt = k => ([...ETAPAS, ...ETAPAS_PARTNER].find(e => e[0] === k) || ['', k])[1];
 const rolTxt = k => (ROLES.find(r => r[0] === k) || ['', ''])[1];
 const tipoActTxt = k => (TIPOS_ACT[k] || { l: k }).l;
 const fmtMonto = (n, moneda) => (n === '' || n == null || Number.isNaN(Number(n)) ? '' :
@@ -188,7 +250,7 @@ function toast(msg, accion, fn) {
 }
 
 let seccion = 'cuentas';
-const SECCIONES = { cuentas: () => renderCuentas(), agenda: () => renderAgenda(), difusion: () => renderDifusion(), informes: () => renderInformes() };
+const SECCIONES = { cuentas: () => renderCuentas('cuenta'), partners: () => renderCuentas('partner'), agenda: () => renderAgenda(), difusion: () => renderDifusion(), informes: () => renderInformes() };
 function irInicio() { return (SECCIONES[seccion] || SECCIONES.cuentas)(); }
 
 function setHeader(title, back) {

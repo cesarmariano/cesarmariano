@@ -11,6 +11,13 @@ Es un proyecto independiente de la aplicación de visitas médicas y seguimiento
 - Etapas: Prospecto → Contacto inicial → Reuniones → Cotización → Licitación → Negociación → Cliente (o Perdida / sin interés). La etapa avanza sola al registrar actividades y puede cambiarse a mano.
 - Lista con búsqueda (institución, contacto, cargo, ciudad), filtros por etapa, tipo y provincia, y orden por seguimiento, última actividad o nombre.
 
+### Partners (desarrollo de negocio)
+Sección propia, separada de las cuentas, para documentar y seguir alianzas que permiten captar oportunidades de mayor envergadura.
+- Nombre, tipo (asociado para un negocio, socio para licitación, difusión y eventos, distribuidor o representante, empresa de servicios, consultor o intermediario, otro), contactos, WhatsApp, correo, notas y actividades con fecha.
+- Etapas: Exploración → Conversaciones → Acuerdo en negociación → Alianza activa (o Pausada / finalizada).
+- Actividades propias: **Oportunidad de negocio** (cliente destinatario, productos, monto estimado, estado), **Licitación conjunta** (organismo, expediente, rol de Alveon, apertura, monto, estado), **Acuerdo o convenio** (tipo, vigencia, estado) y **Difusión o evento** (congreso, jornada, feria, charla, webinar; lugar, asistentes, resultado), además de contacto inicial, reunión y comunicaciones.
+- Aparecen en la agenda, en la difusión masiva y en los informes, con un filtro de categoría (cuentas, partners o ambas).
+
 ### Contactos (uno o varios por cuenta)
 - Nombre, posición o cargo, área, rol en la decisión (**Decisor**, **Influye en la decisión**, **No decide**), correo, celular para WhatsApp, teléfono fijo o interno y notas.
 - Botones **Correo**, **WhatsApp** y **Llamar**: sólo aparecen los que tienen el dato cargado (no todos los contactos dan su celular).
@@ -21,7 +28,7 @@ Contacto inicial · Reunión · Cotización (productos, monto, moneda, validez, 
 Cada actividad registra fecha, contactos que participaron, detalle y un **seguimiento** (fecha y próximo paso).
 
 ### Agenda
-Seguimientos pendientes, licitaciones en curso con fecha de apertura, cotizaciones por vencer o sin respuesta, contratos de alquiler y garantías por vencer, y casos de soporte o consultas abiertos.
+Seguimientos pendientes, licitaciones en curso (propias y conjuntas) con fecha de apertura, oportunidades abiertas con partners, cotizaciones por vencer o sin respuesta, contratos de alquiler, acuerdos con partners y garantías por vencer, y casos de soporte o consultas abiertos.
 
 ### Difusión masiva
 - **Correo**: se elige la lista de destinatarios tildando contactos (filtros por tipo, etapa, provincia, decisores y producto de interés). Se abre un correo dirigido a cotizaciones.alveon@gmail.com con todos los elegidos en **copia oculta (CCO)**. Si son muchos, se divide en varios correos (50 por correo, configurable). También se pueden copiar las direcciones.

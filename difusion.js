@@ -4,22 +4,22 @@
 const BORRADOR_KEY = 'alveon-b2b-borrador-v1';
 const difu = {
   canal: 'email', sel: new Set(), enviados: new Set(), loteMax: 50,
-  f: { q: '', tipo: '', etapa: '', provincia: '', rol: '', producto: '' },
+  f: { q: '', clase: '', tipo: '', etapa: '', provincia: '', rol: '', producto: '' },
   ...(() => { const b = leer(BORRADOR_KEY) || {}; return { asunto: b.asunto || '', cuerpo: b.cuerpo || '', textoWA: b.textoWA || '' }; })()
 };
 const guardarBorrador = () => escribir(BORRADOR_KEY, { asunto: difu.asunto, cuerpo: difu.cuerpo, textoWA: difu.textoWA });
 
-/* Todos los destinatarios posibles (contactos y datos generales de cada institución). */
+/* Todos los destinatarios posibles (contactos y datos generales de cada cuenta o partner). */
 function destinatarios() {
   const f = difu.f, q = f.q.trim().toLowerCase();
   const res = [];
-  cuentas()
+  (f.clase ? registros(f.clase) : todas())
     .filter(c => (!f.tipo || c.tipo === f.tipo) && (!f.etapa || c.etapa === f.etapa) && (!f.provincia || c.provincia === f.provincia) &&
       (!f.producto || c.interes.includes(f.producto)))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
     .forEach(c => {
       const lista = [];
-      if (!f.rol && (c.email || c.celular)) lista.push({ key: `${c.id}:_`, c, nombre: 'Contacto general de la institución', cargo: '', email: c.email, celular: c.celular, inst: true });
+      if (!f.rol && (c.email || c.celular)) lista.push({ key: `${c.id}:_`, c, nombre: claseDe(c) === 'partner' ? 'Contacto general del partner' : 'Contacto general de la institución', cargo: '', email: c.email, celular: c.celular, inst: true });
       contactosDe(c).sort(ordenContactos)
         .filter(x => !f.rol || (f.rol === 'decisor' ? x.rol === 'decisor' : ['decisor', 'influye'].includes(x.rol)))
         .forEach(x => lista.push({ key: `${c.id}:${x.id}`, c, x, nombre: x.nombre, cargo: [x.cargo, x.area].filter(Boolean).join(' · '), email: x.email, celular: x.celular, rol: x.rol }));
@@ -33,7 +33,7 @@ const tieneCanal = d => (difu.canal === 'email' ? !!d.email && emailValido(d.ema
 /* Destinatarios seleccionados, aunque no estén visibles con los filtros actuales. */
 function seleccionados() {
   const guardados = { ...difu.f };
-  difu.f = { q: '', tipo: '', etapa: '', provincia: '', rol: '', producto: '' };
+  difu.f = { q: '', clase: '', tipo: '', etapa: '', provincia: '', rol: '', producto: '' };
   const todos = destinatarios();
   difu.f = guardados;
   return todos.filter(d => difu.sel.has(d.key) && tieneCanal(d));
@@ -42,8 +42,8 @@ function seleccionados() {
 function renderDifusion() {
   seccion = 'difusion';
   setHeader('Difusión masiva', null);
-  if (!cuentas().length) { view.innerHTML = '<div class="empty">Todavía no hay cuentas cargadas.</div>'; return; }
-  const todas = cuentas();
+  if (!todas().length) { view.innerHTML = '<div class="empty">Todavía no hay cuentas ni partners cargados.</div>'; return; }
+  const base = difu.f.clase ? registros(difu.f.clase) : todas();
   const lista = destinatarios();
   const elegidos = seleccionados();
   const f = difu.f;
@@ -62,11 +62,12 @@ function renderDifusion() {
 
     <div class="card">
       <h2>1. Destinatarios</h2>
-      <input class="search" id="d-q" type="search" placeholder="Buscar institución o contacto" value="${esc(f.q)}">
+      <input class="search" id="d-q" type="search" placeholder="Buscar cuenta, partner o contacto" value="${esc(f.q)}">
       <div class="grid2 filtros">
-        ${sel('d-tipo', 'Tipo', 'Todos los tipos', unicos(todas.map(c => c.tipo)), f.tipo)}
-        ${sel('d-etapa', 'Etapa', 'Todas las etapas', ETAPAS.filter(e => todas.some(c => c.etapa === e[0])), f.etapa)}
-        ${sel('d-prov', 'Provincia', 'Todas las provincias', unicos(todas.map(c => c.provincia)), f.provincia)}
+        ${partners().length ? sel('d-clase', 'Categoría', 'Cuentas y partners', [['cuenta', 'Sólo cuentas'], ['partner', 'Sólo partners']], f.clase) : ''}
+        ${sel('d-tipo', 'Tipo', 'Todos los tipos', unicos(base.map(c => c.tipo)), f.tipo)}
+        ${sel('d-etapa', 'Etapa', 'Todas las etapas', [...ETAPAS, ...ETAPAS_PARTNER].filter(e => base.some(c => c.etapa === e[0])), f.etapa)}
+        ${sel('d-prov', 'Provincia', 'Todas las provincias', unicos(base.map(c => c.provincia)), f.provincia)}
         ${sel('d-rol', 'Rol', 'Todos los contactos', [['decisor', 'Sólo decisores'], ['influye', 'Decisores e influyentes']], f.rol)}
         ${sel('d-prod', 'Producto de interés', 'Cualquier producto de interés', productos(), f.producto)}
       </div>
@@ -100,8 +101,8 @@ function renderDifusion() {
   view.querySelectorAll('[data-canal]').forEach(b => (b.onclick = () => { difu.canal = b.dataset.canal; renderDifusion(); }));
   const q = $('#d-q');
   q.oninput = () => { difu.f.q = q.value; const p = q.selectionStart; renderDifusion(); const n = $('#d-q'); n.focus(); n.setSelectionRange(p, p); };
-  [['d-tipo', 'tipo'], ['d-etapa', 'etapa'], ['d-prov', 'provincia'], ['d-rol', 'rol'], ['d-prod', 'producto']].forEach(([id, k]) =>
-    ($('#' + id).onchange = e => { difu.f[k] = e.target.value; renderDifusion(); }));
+  [['d-clase', 'clase'], ['d-tipo', 'tipo'], ['d-etapa', 'etapa'], ['d-prov', 'provincia'], ['d-rol', 'rol'], ['d-prod', 'producto']].forEach(([id, k]) =>
+    $('#' + id) && ($('#' + id).onchange = e => { difu.f[k] = e.target.value; renderDifusion(); }));
   $('#d-todos').onclick = () => { lista.filter(tieneCanal).forEach(d => difu.sel.add(d.key)); renderDifusion(); };
   $('#d-ninguno').onclick = () => { difu.sel.clear(); difu.enviados.clear(); renderDifusion(); };
   view.querySelectorAll('[data-key]').forEach(cb => (cb.onchange = () => {
@@ -164,7 +165,7 @@ function panelCorreo(elegidos) {
       ${lotes.map((l, i) => `<button class="btn primary mb" data-lote="${i}">${lotes.length > 1 ? `Abrir correo ${i + 1} de ${lotes.length} (${l.length})` : `Abrir correo (${l.length} en CCO)`}</button>`).join('')}
       <div class="actions mt0">
         <button class="btn" id="m-copiar" ${dirs.length ? '' : 'disabled'}>Copiar direcciones</button>
-        <button class="btn" id="m-registrar" ${dirs.length ? '' : 'disabled'}>Registrar en las cuentas</button>
+        <button class="btn" id="m-registrar" ${dirs.length ? '' : 'disabled'}>Registrar en las fichas</button>
       </div>
     </div>`;
 }
@@ -181,7 +182,7 @@ function conectarCorreo(elegidos) {
     const lote = lotesCorreo(dirs)[Number(b.dataset.lote)];
     abrirCorreo({ to: [remitente()], bcc: lote, asunto: difu.asunto, cuerpo: difu.cuerpo });
     b.classList.remove('primary'); b.textContent += ' · abierto';
-    toast('Correo abierto. Después de enviarlo, registre la difusión en las cuentas.', 'Registrar', () => registrarDifusion(elegidos, 'Correo'));
+    toast('Correo abierto. Después de enviarlo, registre la difusión en las fichas.', 'Registrar', () => registrarDifusion(elegidos, 'Correo'));
   }));
   $('#m-copiar').onclick = async () => {
     try { await navigator.clipboard.writeText(dirs.join(', ')); toast(`${dirs.length} dirección(es) copiada(s). Péguelas en el campo CCO.`); }
@@ -235,7 +236,7 @@ function panelWhatsApp(elegidos) {
       </div>`).join('')}
       <div class="actions mt">
         <button class="btn" id="w-reiniciar" ${difu.enviados.size ? '' : 'disabled'}>Reiniciar envíos</button>
-        <button class="btn" id="w-registrar" ${elegidos.length ? '' : 'disabled'}>Registrar en las cuentas</button>
+        <button class="btn" id="w-registrar" ${elegidos.length ? '' : 'disabled'}>Registrar en las fichas</button>
       </div>
     </div>`;
 }
