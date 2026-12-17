@@ -209,6 +209,16 @@ async function fichaCuentaPDF(c) {
       columnStyles: { 0: { fontStyle: 'bold' } }, didDrawPage: () => piePagina(doc)
     });
   }
+  const pend = accionesPendientes(c);
+  if (pend.length) {
+    doc.autoTable({
+      ...ESTILO_TABLA, startY: doc.lastAutoTable.finalY + 6,
+      head: [['Próxima acción', 'Hora', 'Tipo', 'Qué hay que hacer', 'Con']],
+      body: pend.map(x => [fmtFecha(x.fecha), x.hora || '', x.tipo || '', x.texto || '', nombresContactos(c, x.contactos).join(', ')]),
+      columnStyles: { 0: { halign: 'center', cellWidth: 24 }, 1: { halign: 'center', cellWidth: 14 }, 2: { cellWidth: 26 } },
+      didDrawPage: () => piePagina(doc)
+    });
+  }
   const acts = actividadesDe(c);
   if (acts.length) {
     doc.autoTable({

@@ -7,7 +7,10 @@ let agendaTodo = false;
 function itemsAgenda() {
   const h = hoy();
   const lim = n => sumarDias(h, n);
-  const g = { seg: [], lic: [], opo: [], prop: [], alq: [], gar: [], sop: [] };
+  const g = { acc: [], seg: [], lic: [], opo: [], prop: [], alq: [], gar: [], sop: [] };
+  todas().forEach(c => accionesPendientes(c).forEach(x => {
+    if (agendaTodo || x.fecha <= lim(14)) g.acc.push({ c, x, fecha: `${x.fecha} ${x.hora || ''}` });
+  }));
   todas().forEach(c => actividadesDe(c).forEach(a => {
     const d = a.datos || {};
     const base = { c, a };
@@ -49,6 +52,8 @@ function renderAgenda() {
       <button data-todo="1" class="${agendaTodo ? 'on' : ''}">Todo lo pendiente</button>
     </div>
     ${!todas().length ? '<div class="empty">Todavía no hay cuentas ni partners cargados.</div>' : !total ? '<div class="empty">No hay pendientes. </div>' : ''}
+    ${bloque('Próximas acciones', g.acc, it => itemAccion(it.c, it.x, true),
+      agendaTodo ? 'Sin acciones pendientes.' : 'Sin acciones en los próximos 14 días.')}
     ${bloque('Seguimientos', g.seg, it => `
       <div class="agenda-item" data-cuenta="${it.c.id}">
         ${cab(it)}
@@ -91,6 +96,7 @@ function renderAgenda() {
           <button class="btn small" data-editar="${it.c.id}|${it.a.id}">Actualizar estado</button></div></div>`,
       'Sin casos abiertos.')}`;
 
+  conectarAcciones(view, renderAgenda);
   view.querySelectorAll('[data-todo]').forEach(b => (b.onclick = () => { agendaTodo = b.dataset.todo === '1'; renderAgenda(); }));
   view.querySelectorAll('[data-cuenta]').forEach(el => (el.onclick = e => {
     if (e.target.closest('button')) return;

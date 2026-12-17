@@ -32,7 +32,7 @@ const PROVINCIAS = ['Buenos Aires', 'CABA', 'Catamarca', 'Chaco', 'Chubut', 'Có
   'Tierra del Fuego', 'Tucumán'];
 const MONEDAS = ['ARS', 'USD'];
 const REMITENTE_BASE = 'cotizaciones.alveon@gmail.com';
-const VERSION = '1.9 (17/12/2026)';
+const VERSION = '1.10 (17/12/2026)';
 
 /* Tipos de actividad. "etapa": etapa comercial a la que avanza la cuenta al registrarla.
    "campos": datos propios del tipo (además de fecha, contactos, detalle y seguimiento). */
@@ -160,6 +160,7 @@ function normalizar(d) {
     c.interes = Array.isArray(c.interes) ? c.interes : [];
     c.contactos = (c.contactos || []).map(x => ({ ...x, id: x.id || uid(), actualizado: x.actualizado || c.actualizado }));
     c.actividades = (c.actividades || []).map(x => ({ ...x, id: x.id || uid(), datos: x.datos || {}, contactos: x.contactos || [], actualizado: x.actualizado || c.actualizado }));
+    c.acciones = (c.acciones || []).map(x => ({ ...x, id: x.id || uid(), contactos: x.contactos || [], actualizado: x.actualizado || c.actualizado }));
   });
   return d;
 }
@@ -186,6 +187,10 @@ const cuentas = () => registros('cuenta');
 const partners = () => registros('partner');
 const findCuenta = id => db.cuentas.find(c => c.id === id && !c.borrado);
 const contactosDe = c => (c.contactos || []).filter(x => !x.borrado);
+/* Próximas acciones (llamadas, videollamadas, reuniones, etc. a realizar). Las pendientes se ordenan por fecha y hora. */
+const TIPOS_ACCION = ['Llamada', 'Videollamada', 'Reunión', 'Correo', 'WhatsApp', 'Otra'];
+const accionesDe = c => (c.acciones || []).filter(x => !x.borrado);
+const accionesPendientes = c => accionesDe(c).filter(x => !x.hecha).sort((a, b) => `${a.fecha} ${a.hora || ''}`.localeCompare(`${b.fecha} ${b.hora || ''}`));
 const actividadesDe = c => (c.actividades || []).filter(x => !x.borrado).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.actualizado || '').localeCompare(a.actualizado || ''));
 const tocar = x => (x.actualizado = ahora());
 const productos = () => db.config.productos;
@@ -210,7 +215,8 @@ function combinar(a, b) {
     return {
       ...n,
       contactos: porId(x.contactos, y.contactos, masNuevo),
-      actividades: porId(x.actividades, y.actividades, masNuevo)
+      actividades: porId(x.actividades, y.actividades, masNuevo),
+      acciones: porId(x.acciones, y.acciones, masNuevo)
     };
   });
   return { cuentas: cuentasComb, config };
@@ -286,7 +292,7 @@ function campoHTML(c, v, pref = 'f') {
       `<button type="button" class="chip ${sel.includes(o) ? 'on' : ''}" data-val="${esc(o)}" aria-pressed="${sel.includes(o)}">${esc(l)}</button>`).join('') : `<span class="hint">${esc(c.vacio || 'No hay opciones.')}</span>`}</div>
       <input type="hidden" id="${id}" value="${esc(JSON.stringify(sel))}">`;
   } else {
-    const tipo = { email: 'email', tel: 'tel', number: 'number', date: 'date' }[c.t] || 'text';
+    const tipo = { email: 'email', tel: 'tel', number: 'number', date: 'date', time: 'time' }[c.t] || 'text';
     const extra = c.t === 'number' ? 'inputmode="decimal" min="0" step="any"' : c.t === 'tel' ? 'inputmode="tel" autocomplete="off"' :
       c.t === 'email' ? 'inputmode="email" autocapitalize="off" autocomplete="off"' : 'autocomplete="off" autocapitalize="sentences"';
     const sug = c.sugFn ? c.sugFn() : c.sug;

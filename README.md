@@ -27,6 +27,9 @@ Sección propia, separada de las cuentas, para documentar y seguir alianzas que 
 Contacto inicial · Reunión · Cotización (productos, monto, moneda, validez, estado) · Licitación (expediente, tipo, apertura, monto, estado) · Venta · Alquiler (cuota mensual, inicio y fin del contrato) · Garantía (equipo, serie, vencimiento) · Soporte técnico · Consulta · Llamada · Correo · WhatsApp · Otra.
 Cada actividad registra fecha, contactos que participaron, detalle y un **seguimiento** (fecha y próximo paso).
 
+### Próximas acciones
+En la ficha de cada cuenta o partner, el bloque **Próximas acciones** permite agendar una llamada, videollamada, reunión, correo, WhatsApp u otra tarea con fecha, hora opcional, descripción y contactos. Al guardar se puede abrir **Google Calendar** con el evento ya cargado, para recibir el aviso en el teléfono y la computadora. Las acciones aparecen en la agenda; al marcarlas como hechas se ofrece registrarlas como actividad.
+
 ### Agenda
 Seguimientos pendientes, licitaciones en curso (propias y conjuntas) con fecha de apertura, oportunidades abiertas con partners, cotizaciones por vencer o sin respuesta, contratos de alquiler, acuerdos con partners y garantías por vencer, y casos de soporte o consultas abiertos.
 

@@ -6,7 +6,7 @@
 const ultimaActividad = c => (actividadesDe(c)[0] || {}).fecha || '';
 const seguimientosPendientes = c => actividadesDe(c).filter(a => a.segFecha && !a.segHecho);
 function proximoSeguimiento(c) {
-  return seguimientosPendientes(c).map(a => a.segFecha).sort()[0] || '';
+  return [...seguimientosPendientes(c).map(a => a.segFecha), ...accionesPendientes(c).map(x => x.fecha)].sort()[0] || '';
 }
 const decisores = c => contactosDe(c).filter(x => x.rol === 'decisor');
 const nombresContactos = (c, ids) => contactosDe(c).filter(x => (ids || []).includes(x.id)).map(x => x.nombre);
@@ -70,7 +70,7 @@ function renderCuentas(clase = 'cuenta') {
         ${[['seguimiento', 'Seguimiento'], ['reciente', 'Última actividad'], ['nombre', 'Nombre']].map(([k, l]) =>
           `<button data-orden="${k}" class="${estadoLista.orden === k ? 'on' : ''}">${l}</button>`).join('')}
       </div>
-      <div class="summary"><span>${lista.length} de ${todas.length} ${P.uno}(s)</span><span>${vencidos} seguimiento(s) para hoy o vencidos</span></div>
+      <div class="summary"><span>${lista.length} de ${todas.length} ${P.uno}(s)</span><span>${vencidos} pendiente(s) para hoy o vencido(s)</span></div>
       <div id="lista">${lista.map(itemCuenta).join('') || '<div class="empty">Sin resultados.</div>'}</div>
     ` : `<div class="empty">${P.vacio}</div>`}
     ${piePrivacidad()}
@@ -178,6 +178,12 @@ function renderCuenta(id) {
     </div>
 
     <div class="card">
+      <div class="row-between"><h2>Próximas acciones (${accionesPendientes(c).length})</h2>
+        <button class="btn small primary" id="nueva-accion">+ Acción</button></div>
+      ${accionesPendientes(c).map(x => itemAccion(c, x)).join('') || '<p class="hint">Sin acciones pendientes. Use <b>+ Acción</b> para agendar una llamada, videollamada o reunión con fecha y recordatorio.</p>'}
+    </div>
+
+    <div class="card">
       <div class="row-between"><h2>Actividades (${acts.length})</h2>
         <button class="btn small primary" id="nueva-act">+ Actividad</button></div>
       ${tiposPresentes.length > 1 ? `<div class="chips scroll mb">
@@ -193,6 +199,8 @@ function renderCuenta(id) {
   $('#ficha').onclick = () => fichaCuentaPDF(c);
   $('#nuevo-contacto').onclick = () => renderFormContacto(id, null);
   $('#nueva-act').onclick = () => renderFormActividad(id, null, null, volver);
+  $('#nueva-accion').onclick = () => renderFormAccion(id, null, volver);
+  conectarAcciones(view, volver);
   view.querySelectorAll('[data-ft]').forEach(b => (b.onclick = () => { renderCuenta.filtro = { ...(renderCuenta.filtro || {}), [id]: b.dataset.ft }; renderCuenta(id); }));
   view.querySelectorAll('[data-editar-contacto]').forEach(b => (b.onclick = () => renderFormContacto(id, b.dataset.editarContacto)));
   view.querySelectorAll('[data-act]').forEach(b => (b.onclick = e => {
@@ -206,7 +214,7 @@ function renderCuenta(id) {
   conectarComunicacion(c, volver);
   $('#borrar').onclick = () => {
     if (!confirm(`¿Eliminar ${P.una === 'una cuenta' ? 'la cuenta' : 'el partner'} "${c.nombre}" con sus contactos y actividades? Esta acción no se puede deshacer.`)) return;
-    c.borrado = true; c.contactos = []; c.actividades = []; tocar(c); save(); toast(P.eliminado); irInicio();
+    c.borrado = true; c.contactos = []; c.actividades = []; c.acciones = []; tocar(c); save(); toast(P.eliminado); irInicio();
   };
 }
 
@@ -295,6 +303,113 @@ function itemActividad(c, a) {
     </div>`;
 }
 
+/* ---------- Próximas acciones ---------- */
+function itemAccion(c, x, conNombre) {
+  const nombres = nombresContactos(c, x.contactos);
+  return `
+    <div class="visit accion" data-accion="${c.id}|${x.id}" role="button" tabindex="0">
+      ${conNombre ? `<div class="name">${esc(c.nombre)}${claseDe(c) === 'partner' ? ' <span class="pill neutral">Partner</span>' : ''}</div>` : ''}
+      <div class="meta"><span>${esc(x.tipo || 'Acción')}${x.hora ? ' · ' + esc(x.hora) + ' h' : ''}</span></div>
+      <p>${esc(x.texto)}</p>
+      ${nombres.length ? `<p>Con: ${esc(nombres.join(', '))}</p>` : ''}
+      <div class="pills">${pillFecha(x.fecha, 'Fecha')}
+        <button class="btn small" data-accion-hecha="${c.id}|${x.id}">Hecha</button>
+        <button class="btn small" data-accion-cal="${c.id}|${x.id}">Google Calendar</button></div>
+    </div>`;
+}
+
+/* Botones de las acciones (en la ficha y en la agenda). */
+function conectarAcciones(cont, volver) {
+  const par = s => { const [cid, xid] = s.split('|'); const c = findCuenta(cid); return { c, x: c.acciones.find(k => k.id === xid) }; };
+  cont.querySelectorAll('[data-accion]').forEach(el => (el.onclick = e => {
+    if (e.target.closest('button')) return;
+    const { c, x } = par(el.dataset.accion); renderFormAccion(c.id, x.id, volver);
+  }));
+  cont.querySelectorAll('[data-accion-cal]').forEach(b => (b.onclick = () => { const { c, x } = par(b.dataset.accionCal); abrirCalendario(c, x); }));
+  cont.querySelectorAll('[data-accion-hecha]').forEach(b => (b.onclick = () => {
+    const { c, x } = par(b.dataset.accionHecha);
+    x.hecha = true; x.actualizado = ahora(); tocar(c); save();
+    const tipoAct = { Llamada: 'llamada', Videollamada: 'reunion', 'Reunión': 'reunion', Correo: 'email', WhatsApp: 'whatsapp' }[x.tipo] || 'otra';
+    const inicial = { contactos: x.contactos, detalle: x.texto, ...(x.tipo === 'Videollamada' ? { modalidad: 'Virtual' } : {}) };
+    toast('Acción marcada como hecha.', 'Registrar actividad', () => renderFormActividad(c.id, null, tipoAct, volver, inicial));
+    volver();
+  }));
+}
+
+/* Abre Google Calendar con el evento cargado; Google Calendar avisa según los recordatorios de la cuenta. */
+function abrirCalendario(c, x) {
+  const f = x.fecha.replace(/-/g, '');
+  let fechas;
+  if (x.hora) {
+    const [h, m] = x.hora.split(':').map(Number);
+    const fin = new Date(2000, 0, 1, h, m + 30);
+    const finDia = fin.getDate() > 1 ? sumarDias(x.fecha, 1).replace(/-/g, '') : f;
+    const hhmm = d => `${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}00`;
+    fechas = `${f}T${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}00/${finDia}T${hhmm(fin)}`;
+  } else fechas = `${f}/${sumarDias(x.fecha, 1).replace(/-/g, '')}`;
+  const nombres = nombresContactos(c, x.contactos);
+  const detalle = [x.texto, nombres.length ? 'Con: ' + nombres.join(', ') : '', `${perfil(c).uno === 'cuenta' ? 'Cuenta' : 'Partner'}: ${c.nombre}`, 'Registrado en Alveon B2B'].filter(Boolean).join('\n');
+  const p = new URLSearchParams({ action: 'TEMPLATE', text: `${x.tipo || 'Acción'} – ${c.nombre}`, dates: fechas, details: detalle });
+  if (x.hora) p.set('ctz', Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Argentina/Buenos_Aires');
+  window.open(`https://calendar.google.com/calendar/render?${p}`, '_blank', 'noopener');
+}
+
+function renderFormAccion(cuentaId, accionId, volver) {
+  const c = findCuenta(cuentaId);
+  const x = accionId ? c.acciones.find(k => k.id === accionId) : null;
+  volver = volver || (() => renderCuenta(cuentaId));
+  setHeader(x ? 'Editar acción' : 'Nueva acción', volver);
+  const campos = [
+    { k: 'tipo', l: 'Tipo de acción', t: 'choice', req: true, ops: TIPOS_ACCION, def: 'Llamada' },
+    { k: 'fecha', l: 'Fecha', t: 'date', req: true, def: sumarDias(hoy(), 1) },
+    { k: 'hora', l: 'Hora', t: 'time', hint: 'Opcional. Sin hora, el recordatorio se agenda para todo el día.' },
+    { k: 'texto', l: 'Qué hay que hacer', t: 'textarea', req: true, ph: 'Por ejemplo: coordinar una llamada o videollamada para revisar la propuesta conjunta.' },
+    { k: 'contactos', l: 'Con quién', t: 'multi', ops: contactosDe(c).sort(ordenContactos).map(k => [k.id, k.nombre]), vacio: 'No hay contactos cargados.' }
+  ];
+  const val = x || {};
+  view.innerHTML = `
+    <p class="hint">${esc(c.nombre)}</p>
+    <form class="card" id="faccion" novalidate>
+      <h2>${x ? 'Editar acción' : 'Próxima acción'}</h2>
+      ${campos.map(f => campoHTML(f, val[f.k] !== undefined ? val[f.k] : f.def, 'p')).join('')}
+      <div class="chips" id="acc-rapida">
+        ${[[0, 'Hoy'], [1, 'Mañana'], [7, 'En 1 semana']].map(([n, l]) => `<button type="button" class="chip" data-dias="${n}">${l}</button>`).join('')}
+        <button type="button" class="chip" data-lunes="1">Próximo lunes</button>
+      </div>
+      <label class="check"><input type="checkbox" id="p-cal" ${x ? '' : 'checked'}> Agregar el recordatorio a Google Calendar al guardar</label>
+      ${x ? '<label class="check"><input type="checkbox" id="p-hecha"> Acción hecha</label>' : ''}
+      <div class="wizard-nav">
+        <button type="button" class="btn" id="cancelar">Cancelar</button>
+        <button type="submit" class="btn primary">Guardar</button>
+      </div>
+      ${x ? '<button type="button" class="btn danger mt" id="borrar">Eliminar acción</button>' : ''}
+    </form>`;
+  conectarCampos(view);
+  $('[data-campo="p-fecha"]').appendChild($('#acc-rapida'));
+  view.querySelectorAll('[data-dias]').forEach(b => (b.onclick = () => { $('#p-fecha').value = sumarDias(hoy(), Number(b.dataset.dias)); }));
+  $('[data-lunes]').onclick = () => {
+    const d = new Date(); const n = ((8 - d.getDay()) % 7) || 7; $('#p-fecha').value = sumarDias(hoy(), n);
+  };
+  $('#cancelar').onclick = volver;
+  $('#faccion').onsubmit = e => {
+    e.preventDefault();
+    const v = leerCampos(campos, 'p');
+    if (!v) return;
+    const reg = { ...v, hecha: $('#p-hecha') ? $('#p-hecha').checked : false, actualizado: ahora() };
+    let acc = x;
+    if (x) Object.assign(x, reg);
+    else { acc = { id: uid(), ...reg, creado: ahora() }; c.acciones.push(acc); }
+    tocar(c); save();
+    if ($('#p-cal').checked) abrirCalendario(c, acc);
+    toast(x ? 'Acción actualizada.' : 'Acción agendada.');
+    volver();
+  };
+  if ($('#borrar')) $('#borrar').onclick = () => {
+    if (!confirm('¿Eliminar esta acción?')) return;
+    Object.assign(x, { borrado: true, actualizado: ahora() }); tocar(c); save(); toast('Acción eliminada.'); volver();
+  };
+}
+
 /* ---------- Formulario de cuenta ---------- */
 function camposCuenta(clase = 'cuenta') {
   const P = CLASES[clase];
@@ -368,7 +483,7 @@ function renderFormCuenta(id, clase = 'cuenta') {
       if (!vc.nombre) { $('#pc-nombre-err').textContent = 'Indique el nombre del contacto o deje vacíos sus datos.'; $('#pc-nombre').focus(); return; }
       primero = { id: uid(), ...vc, creado: ahora(), actualizado: ahora() };
     }
-    const nueva = { id: uid(), clase, ...v, contactos: primero ? [primero] : [], actividades: [], creado: ahora(), actualizado: ahora() };
+    const nueva = { id: uid(), clase, ...v, contactos: primero ? [primero] : [], actividades: [], acciones: [], creado: ahora(), actualizado: ahora() };
     db.cuentas.push(nueva); save();
     toast(P.creado);
     renderCuenta(nueva.id);
@@ -410,7 +525,7 @@ function renderFormContacto(cuentaId, contactoId) {
 }
 
 /* ---------- Formulario de actividad ---------- */
-function renderFormActividad(cuentaId, actId, tipoInicial, volver) {
+function renderFormActividad(cuentaId, actId, tipoInicial, volver, inicial) {
   const c = findCuenta(cuentaId);
   const a = actId ? c.actividades.find(x => x.id === actId) : null;
   volver = volver || (() => renderCuenta(cuentaId));
@@ -422,7 +537,7 @@ function renderFormActividad(cuentaId, actId, tipoInicial, volver) {
     view.innerHTML = `<p class="hint">${esc(c.nombre)} · ¿Qué tipo de actividad desea registrar?</p>
       ${grupos.map(([g, ts]) => `<div class="card"><h2>${g}</h2><div class="tipo-grid">
         ${ts.map(t => `<button class="btn" data-tipo="${t}">${esc(tipoActTxt(t))}</button>`).join('')}</div></div>`).join('')}`;
-    view.querySelectorAll('[data-tipo]').forEach(b => (b.onclick = () => renderFormActividad(cuentaId, null, b.dataset.tipo, volver)));
+    view.querySelectorAll('[data-tipo]').forEach(b => (b.onclick = () => renderFormActividad(cuentaId, null, b.dataset.tipo, volver, inicial)));
     return;
   }
 
@@ -439,7 +554,7 @@ function renderFormActividad(cuentaId, actId, tipoInicial, volver) {
     { k: 'segFecha', l: 'Fecha de seguimiento', t: 'date', hint: 'Aparece en la agenda como recordatorio.' },
     { k: 'segTexto', l: 'Próximo paso', t: 'text', ph: 'Por ejemplo: llamar para conocer el resultado de la evaluación' }
   ];
-  const valores = a ? { ...a.datos, fecha: a.fecha, contactos: a.contactos, detalle: a.detalle, segFecha: a.segFecha, segTexto: a.segTexto } : {};
+  const valores = a ? { ...a.datos, fecha: a.fecha, contactos: a.contactos, detalle: a.detalle, segFecha: a.segFecha, segTexto: a.segTexto } : { ...(inicial || {}) };
   const valor = f => (valores[f.k] !== undefined ? valores[f.k] : f.def);
 
   view.innerHTML = `
