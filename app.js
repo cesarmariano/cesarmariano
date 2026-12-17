@@ -32,7 +32,7 @@ const PROVINCIAS = ['Buenos Aires', 'CABA', 'Catamarca', 'Chaco', 'Chubut', 'Có
   'Tierra del Fuego', 'Tucumán'];
 const MONEDAS = ['ARS', 'USD'];
 const REMITENTE_BASE = 'cotizaciones.alveon@gmail.com';
-const VERSION = '1.10 (17/12/2026)';
+const VERSION = '1.11 (17/12/2026)';
 
 /* Tipos de actividad. "etapa": etapa comercial a la que avanza la cuenta al registrarla.
    "campos": datos propios del tipo (además de fecha, contactos, detalle y seguimiento). */
@@ -258,6 +258,31 @@ function toast(msg, accion, fn) {
 let seccion = 'cuentas';
 const SECCIONES = { cuentas: () => renderCuentas('cuenta'), partners: () => renderCuentas('partner'), agenda: () => renderAgenda(), difusion: () => renderDifusion(), informes: () => renderInformes() };
 function irInicio() { return (SECCIONES[seccion] || SECCIONES.cuentas)(); }
+
+/* Busca la versión publicada; si es distinta, borra la copia guardada y recarga la aplicación. Los datos quedan intactos. */
+async function actualizarApp(btn) {
+  if (!navigator.onLine) { toast('Sin conexión a internet. Intente más tarde.'); return; }
+  const txt = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Buscando…';
+  const recargar = async () => {
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) await reg.update();
+      const claves = await caches.keys();
+      await Promise.all(claves.filter(k => k.startsWith('alveon-b2b-')).map(k => caches.delete(k)));
+    } catch (_) { /* se recarga igual */ }
+    location.replace(location.pathname + '?v=' + Date.now());
+  };
+  let publicada = '';
+  try {
+    const res = await fetch('app.js?buscar=' + Date.now(), { cache: 'no-store' });
+    publicada = ((await res.text()).match(/const VERSION = '([^']+)'/) || [])[1] || '';
+  } catch (_) { /* sin respuesta */ }
+  btn.disabled = false; btn.textContent = txt;
+  if (!publicada) { toast('No se pudo consultar la versión publicada.', 'Recargar igual', recargar); return; }
+  if (publicada !== VERSION) { toast(`Actualizando a la versión ${publicada}…`); setTimeout(recargar, 800); return; }
+  toast(`La aplicación ya está actualizada (versión ${VERSION}).`, 'Recargar igual', recargar);
+}
 
 function setHeader(title, back) {
   $('#title').textContent = title;
@@ -537,6 +562,12 @@ function renderAjustes() {
     </div>
 
     <div class="card">
+      <h2>Actualizar la aplicación</h2>
+      <p class="hint">Versión instalada: <b>${VERSION}</b>. Busca la versión más reciente publicada y, si hay una nueva, la carga. Los datos no se modifican.</p>
+      <button class="btn primary" id="c-actualizar">Buscar actualización</button>
+    </div>
+
+    <div class="card">
       <h2>Instalar en otros dispositivos</h2>
       <p class="hint">Abra la página de instalación para ver el enlace, un código QR para el celular y las instrucciones para cada equipo.</p>
       ${eventoInstalar && !instalada() ? '<button class="btn primary" id="c-inst" style="margin-bottom:10px">Instalar en este dispositivo</button>' : ''}
@@ -591,6 +622,7 @@ function renderAjustes() {
     if (!confirm('¿Desconectar Google Drive en este dispositivo? Los datos locales y los de Drive se conservan.')) return;
     Drive.desconectar(); Object.assign(local, { driveConectado: false, pendiente: false }); guardarLocal(); pintarNube(); renderAjustes();
   };
+  $('#c-actualizar').onclick = () => actualizarApp($('#c-actualizar'));
   if ($('#c-inst')) $('#c-inst').onclick = async () => { eventoInstalar.prompt(); await eventoInstalar.userChoice; eventoInstalar = null; renderAjustes(); };
   $('#exp').onclick = () => {
     const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });

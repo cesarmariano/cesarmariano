@@ -23,6 +23,9 @@ if (retornoGoogle) {
   }
 } else irInicio();
 pintarNube();
+// Quita el parámetro que agrega «Buscar actualización» al recargar.
+if (/[?&]v=\d+/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
