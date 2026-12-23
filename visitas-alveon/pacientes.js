@@ -295,12 +295,14 @@ function pasosPaciente(esAlta) {
     { q: 'Contrato de alquiler', si: esAlq, campos: [
       { key: 'alqInicio', label: 'Fecha de inicio', type: 'date', required: true, def: hoy() },
       { key: 'alqFin', label: 'Fecha de finalización', type: 'date', validate: (x, v) => !v.alqInicio || x >= v.alqInicio || 'Debe ser posterior al inicio.' },
-      { key: 'cuota', label: 'Cuota mensual ($)', type: 'number' },
+      { key: 'moneda', label: 'Moneda', type: 'choice', required: true, opciones: MONEDAS, def: 'ARS' },
+      { key: 'cuota', label: 'Cuota mensual', type: 'number' },
       { key: 'estadoPago', label: 'Estado del pago', type: 'choice', opciones: ESTADOS_PAGO, def: 'Al día' }
     ] },
     { q: 'Venta', si: esVta, campos: [
       { key: 'ventaFecha', label: 'Fecha de venta', type: 'date', required: true, def: hoy(), max: hoy() },
-      { key: 'precio', label: 'Precio ($)', type: 'number' },
+      { key: 'moneda', label: 'Moneda', type: 'choice', required: true, opciones: MONEDAS, def: 'ARS' },
+      { key: 'precio', label: 'Precio', type: 'number' },
       { key: 'garantiaHasta', label: 'Vencimiento de la garantía', type: 'date', defFn: v => sumarDias(v.ventaFecha || hoy(), 365),
         hint: 'Se propone un año desde la venta.' }
     ] },
@@ -336,7 +338,7 @@ function guardarNuevoPaciente(v) {
 
 const CAMPOS_PACIENTE = ['nombre', 'dni', 'fechaNac', 'telefono', 'contactoNombre', 'contactoTel', 'provincia', 'ciudad', 'direccion',
   'obraSocial', 'afiliado', 'diagnostico', 'medicoId', 'tipo', 'modalidad', 'marca', 'modelo', 'serie', 'flujo', 'horasIndicadas',
-  'presion', 'mascara', 'alqInicio', 'alqFin', 'cuota', 'estadoPago', 'ventaFecha', 'precio', 'garantiaHasta', 'proximoControl', 'proximoServicio'];
+  'presion', 'mascara', 'alqInicio', 'alqFin', 'moneda', 'cuota', 'estadoPago', 'ventaFecha', 'precio', 'garantiaHasta', 'proximoControl', 'proximoServicio'];
 
 function datosPaciente(p, v) {
   const datos = Object.fromEntries(CAMPOS_PACIENTE.map(k => [k, v[k] ?? '']));
@@ -400,13 +402,13 @@ function renderDetallePaciente(id, volver) {
         <div class="grid2">
           <div>${fila('Inicio del alquiler', fmtFecha(p.alqInicio))}</div>
           <div>${fila('Fin del contrato', fmtFecha(p.alqFin))}</div>
-          <div>${fila('Cuota mensual', p.cuota !== '' && p.cuota != null ? '$ ' + Number(p.cuota).toLocaleString('es-AR') : '')}</div>
+          <div>${fila('Cuota mensual', esc(dinero(p.cuota, p.moneda)))}</div>
           <div><div class="label">Estado del pago</div><div class="value"><span class="pill ${p.estadoPago === 'Atrasado' ? 'late' : p.estadoPago === 'Pendiente' ? 'warn' : ''}">${esc(p.estadoPago || '—')}</span></div></div>
         </div>` : `
         <div class="grid2">
           <div>${fila('Fecha de venta', fmtFecha(p.ventaFecha))}</div>
           <div>${fila('Garantía hasta', fmtFecha(p.garantiaHasta))}</div>
-          <div>${fila('Precio', p.precio !== '' && p.precio != null ? '$ ' + Number(p.precio).toLocaleString('es-AR') : '')}</div>
+          <div>${fila('Precio', esc(dinero(p.precio, p.moneda)))}</div>
         </div>`}
     </div>
 
@@ -479,7 +481,7 @@ function detalleRegistro(p, r) {
     if (m) partes.push(m.texto);
   } else if (num(r.horometro) != null) partes.push(`Horómetro: ${r.horometro} h`);
   if (r.insumo) partes.push(`Insumo: ${r.insumo}`);
-  if (num(r.monto) != null) partes.push(`Monto: $ ${Number(r.monto).toLocaleString('es-AR')}`);
+  if (num(r.monto) != null) partes.push(`Monto: ${dinero(r.monto, p.moneda)}`);
   if (r.periodo) partes.push(`Período: ${r.periodo}`);
   if (r.descripcion) partes.push(r.descripcion);
   return partes.join(' · ');
@@ -769,8 +771,8 @@ async function fichaPDF(p) {
     ['Indicación', p.tipo === 'cpap' ? [p.presion && `${p.presion} cmH2O`, p.mascara].filter(Boolean).join(', ') : [p.horasIndicadas && `${p.horasIndicadas} h/día`, p.flujo && `${p.flujo} L/min`].filter(Boolean).join(', '),
       'Modalidad', nombreModalidad(p.modalidad)],
     p.modalidad === 'alquiler'
-      ? ['Contrato', `${fmtFecha(p.alqInicio)} al ${p.alqFin ? fmtFecha(p.alqFin) : 'sin fecha de fin'}`, 'Cuota / pago', [p.cuota !== '' && p.cuota != null && `$ ${Number(p.cuota).toLocaleString('es-AR')}`, p.estadoPago].filter(Boolean).join(' – ')]
-      : ['Venta', fmtFecha(p.ventaFecha) + (p.precio ? ` – $ ${Number(p.precio).toLocaleString('es-AR')}` : ''), 'Garantía hasta', fmtFecha(p.garantiaHasta)],
+      ? ['Contrato', `${fmtFecha(p.alqInicio)} al ${p.alqFin ? fmtFecha(p.alqFin) : 'sin fecha de fin'}`, 'Cuota / pago', [dinero(p.cuota, p.moneda), p.estadoPago].filter(Boolean).join(' – ')]
+      : ['Venta', fmtFecha(p.ventaFecha) + (p.precio ? ` – ${dinero(p.precio, p.moneda)}` : ''), 'Garantía hasta', fmtFecha(p.garantiaHasta)],
     ['Adherencia', `${ETIQUETA_ADH[a.estado]}: ${a.texto}`, 'Próximo mantenimiento', mant ? `${fmtFecha(mant.fecha)} (${mant.motivo})` : ''],
     ['Próximo control', fmtFecha(p.proximoControl), '', '']
   ];

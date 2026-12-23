@@ -240,6 +240,9 @@ function diasEntre(desde, hasta) {
   return Math.round((p(hasta) - p(desde)) / 86400000);
 }
 const soloDigitos = s => String(s || '').replace(/\D/g, '');
+// Importe con su moneda: "ARS 85.000" o "USD 1.500". Sin moneda indicada se toma ARS.
+const MONEDAS = [['ARS', 'ARS (pesos)'], ['USD', 'USD (dólares)']];
+const dinero = (v, moneda) => (v === '' || v == null || Number.isNaN(Number(v)) ? '' : `${moneda === 'USD' ? 'USD' : 'ARS'} ${Number(v).toLocaleString('es-AR')}`);
 
 /* Unifica un número de celular. Al copiarlo de WhatsApp trae caracteres invisibles (marcas de dirección del texto,
    espacios especiales) y a veces asteriscos o comas; eso se veía mal en el PDF. Resultado: "+54 9 3515930185".
@@ -478,7 +481,7 @@ function startWizard(pasos, datos, onFinish, titulo, onCancel, opts = {}) {
         <input class="field" id="${id}" type="number" inputmode="numeric" min="0" step="1" value="${val}">
         <button class="btn" type="button" data-step="1" aria-label="Sumar">+</button>
       </div>`;
-    if (c.type === 'number') return `<input class="field" id="${id}" type="number" inputmode="decimal" min="0" step="any" value="${val}">`;
+    if (c.type === 'number') return `<input class="field" id="${id}" type="number" inputmode="decimal" ${c.negativo ? '' : 'min="0"'} step="any" value="${val}">`;
     if (c.type === 'date') return `<input class="field" id="${id}" type="date" ${c.max ? `max="${c.max}"` : ''} value="${val}">`;
     if (c.type === 'time') return `<input class="field" id="${id}" type="time" value="${val}">`;
     if (c.type === 'check') return `<label class="check"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}> ${esc(c.label)}</label>`;
@@ -568,7 +571,7 @@ function startWizard(pasos, datos, onFinish, titulo, onCancel, opts = {}) {
         const v = valores[c.key];
         let err = '';
         if (c.required && (v === '' || v == null || Number.isNaN(v))) err = 'Este dato es obligatorio.';
-        else if (c.type === 'number' && v !== '' && v != null && (Number.isNaN(v) || v < 0)) err = 'Ingrese un número igual o mayor a 0.';
+        else if (c.type === 'number' && v !== '' && v != null && (Number.isNaN(v) || (v < 0 && !c.negativo))) err = 'Ingrese un número igual o mayor a 0.';
         else if (c.type === 'number' && unico && c.entero !== false && v !== '' && !Number.isInteger(v)) err = 'Ingrese un número entero.';
         else if (c.validate && v !== '' && v != null) { const r = c.validate(v, valores); if (r !== true) err = r; }
         $('#err-' + c.key).textContent = err;
@@ -1130,7 +1133,8 @@ const NOMBRES_CAMPO = {
   cuota: 'Cuota mensual', estadoPago: 'Estado del pago', ventaFecha: 'Fecha de venta', precio: 'Precio', garantiaHasta: 'Garantía hasta',
   proximoControl: 'Próximo control', proximoServicio: 'Próximo mantenimiento', estado: 'Estado',
   cotFecha: 'Fecha de la cotización', cotPrecio: 'Precio cotizado', cotCondiciones: 'Condiciones de pago', cotGarantia: 'Garantía',
-  cotValidez: 'Cotización válida hasta', proximoSeguimiento: 'Próximo contacto'
+  cotValidez: 'Cotización válida hasta', proximoSeguimiento: 'Próximo contacto',
+  cotMoneda: 'Moneda de la cotización', cotCosto: 'Costo', cotMargen: 'Margen de venta (%)', moneda: 'Moneda'
 };
 
 function textoValor(c, v) {

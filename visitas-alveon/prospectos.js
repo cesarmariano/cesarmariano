@@ -9,13 +9,18 @@ const MEDIOS_SEG = ['WhatsApp', 'Llamada', 'Correo', 'Visita'];
 const esProspecto = p => p.estado === 'prospecto' || p.estado === 'descartado';
 const prospectos = () => db.pacientes.filter(p => !p.borrado && esProspecto(p));
 const CAMPOS_PROSPECTO = ['nombre', 'telefono', 'contactoNombre', 'contactoTel', 'provincia', 'ciudad', 'obraSocial', 'medicoId', 'diagnostico',
-  'tipo', 'modalidad', 'marca', 'modelo', 'cotFecha', 'cotPrecio', 'cotCondiciones', 'cotGarantia', 'cotValidez', 'proximoSeguimiento'];
+  'tipo', 'modalidad', 'marca', 'modelo', 'cotFecha', 'cotMoneda', 'cotPrecio', 'cotCosto', 'cotMargen', 'cotCondiciones', 'cotGarantia', 'cotValidez', 'proximoSeguimiento'];
 
 function sumarMeses(f, n) {
   const [y, m, d] = f.split('-').map(Number);
   return iso(new Date(y, m - 1 + n, d));
 }
-const precioTexto = v => (v === '' || v == null ? '' : '$ ' + Number(v).toLocaleString('es-AR'));
+const precioTexto = (v, moneda) => dinero(v, moneda);
+const hayValor = v => v !== '' && v != null && !Number.isNaN(Number(v));
+/* Margen de venta sobre el precio: (precio − costo) / precio × 100, con un decimal. */
+const calcularMargen = (precio, costo) => (hayValor(precio) && hayValor(costo) && Number(precio) > 0
+  ? Math.round(((Number(precio) - Number(costo)) / Number(precio)) * 1000) / 10 : '');
+const margenTexto = m => (hayValor(m) ? `${Number(m).toLocaleString('es-AR')} %` : '');
 const etiquetaPrecio = p => (p.modalidad === 'alquiler' ? 'Cuota mensual de alquiler' : 'Precio de venta');
 
 /* Avisos del prospecto: seguimiento vencido o para hoy, cotización vencida. */
@@ -83,10 +88,11 @@ function itemProspecto(p) {
         <div class="sub">${esc(sub)}</div>
         <div class="pills">
           ${p.cotFecha ? `<span class="pill info">Cotizado ${fmtFecha(p.cotFecha)}</span>` : ''}
+          ${hayValor(p.cotMargen) ? `<span class="pill ${Number(p.cotMargen) < 0 ? 'late' : 'neutral'}">Margen ${esc(margenTexto(p.cotMargen))}</span>` : ''}
           ${avisosProspecto(p).map(x => `<span class="pill ${x.cls}">${esc(x.txt)}</span>`).join('')}
         </div>
       </div>
-      <div class="count"><b class="precio">${p.cotPrecio !== '' && p.cotPrecio != null ? '$' + Number(p.cotPrecio).toLocaleString('es-AR') : '—'}</b>
+      <div class="count"><b class="precio">${hayValor(p.cotPrecio) ? esc(precioTexto(p.cotPrecio, p.cotMoneda)) : '—'}</b>
         <small>${p.modalidad === 'alquiler' ? 'por mes' : 'cotizado'}</small></div>
     </button>`;
 }
@@ -135,7 +141,12 @@ function pasosProspecto(esAlta) {
     ] },
     { q: 'Cotización', campos: [
       { key: 'cotFecha', label: 'Fecha de la cotización', type: 'date', required: true, def: hoy() },
-      { key: 'cotPrecio', label: 'Precio ($)', type: 'number', hint: 'En alquiler, la cuota mensual; en venta, el precio total.' },
+      { key: 'cotMoneda', label: 'Moneda', type: 'choice', required: true, opciones: MONEDAS, def: 'ARS' },
+      { key: 'cotPrecio', label: 'Precio', type: 'number', hint: 'En alquiler, la cuota mensual; en venta, el precio total.' },
+      { key: 'cotCosto', label: 'Costo (uso interno)', type: 'number', hint: 'En la misma moneda. En alquiler, el costo mensual (amortización, service, traslado).' },
+      { key: 'cotMargen', label: 'Margen de venta (%)', type: 'number', negativo: true, defFn: v => calcularMargen(v.cotPrecio, v.cotCosto),
+        hint: 'Se calcula solo con el precio y el costo: (precio − costo) ÷ precio. Si no carga el costo, puede escribirlo.',
+        validate: x => x < 100 || 'El margen debe ser menor que 100 %.' },
       { key: 'cotCondiciones', label: 'Condiciones de pago', type: 'text', chips: CONDICIONES_PAGO },
       { key: 'cotGarantia', label: 'Garantía', type: 'text', chips: GARANTIAS },
       { key: 'cotValidez', label: 'Cotización válida hasta', type: 'date', defFn: v => sumarDias(v.cotFecha || hoy(), 15), hint: 'Se proponen 15 días.' }
@@ -163,7 +174,7 @@ function guardarNuevoProspecto(v) {
   renderDetalleProspecto(p.id);
 }
 
-const resumenCotizacion = p => [nombreTipo(p.tipo), nombreModalidad(p.modalidad), p.cotPrecio !== '' && p.cotPrecio != null ? precioTexto(p.cotPrecio) : '',
+const resumenCotizacion = p => [nombreTipo(p.tipo), nombreModalidad(p.modalidad), hayValor(p.cotPrecio) ? precioTexto(p.cotPrecio, p.cotMoneda) : '',
   p.cotCondiciones, p.cotGarantia && `garantía ${p.cotGarantia}`].filter(Boolean).join(' · ');
 
 /* ---------- Ficha del prospecto ---------- */
@@ -193,7 +204,16 @@ function renderDetalleProspecto(id) {
         <div>${fila('Equipo', esc([nombreTipo(p.tipo), p.marca, p.modelo].filter(Boolean).join(' – ')))}</div>
         <div>${fila('Modalidad', esc(nombreModalidad(p.modalidad)))}</div>
       </div>
-      ${fila(etiquetaPrecio(p), p.cotPrecio !== '' && p.cotPrecio != null ? `<b>${precioTexto(p.cotPrecio)}</b>` : '')}
+      ${fila(etiquetaPrecio(p), hayValor(p.cotPrecio) ? `<b>${precioTexto(p.cotPrecio, p.cotMoneda)}</b>` : '')}
+      ${hayValor(p.cotCosto) || hayValor(p.cotMargen) ? `
+        <div class="interno">
+          <div class="label">Uso interno</div>
+          <div class="grid2">
+            <div>${fila('Costo', esc(precioTexto(p.cotCosto, p.cotMoneda)))}</div>
+            <div><div class="label">Margen de venta</div><div class="value"><b class="${Number(p.cotMargen) < 0 ? 'negativo' : ''}">${esc(margenTexto(p.cotMargen)) || '—'}</b>
+              ${hayValor(p.cotPrecio) && hayValor(p.cotCosto) ? `<span class="hint">(${esc(precioTexto(Number(p.cotPrecio) - Number(p.cotCosto), p.cotMoneda))})</span>` : ''}</div></div>
+          </div>
+        </div>` : ''}
       ${fila('Condiciones de pago', esc(p.cotCondiciones))}
       ${fila('Garantía', esc(p.cotGarantia))}
       <button class="btn" id="btn-edit-cot">Editar cotización</button>
@@ -285,7 +305,7 @@ function convertirEnPaciente(p) {
   const datos = {
     ...Object.fromEntries(CAMPOS_PACIENTE.map(k => [k, p[k] ?? ''])),
     alqInicio: inicio, ventaFecha: inicio, fechaInst: inicio,
-    cuota: p.modalidad === 'alquiler' ? p.cotPrecio : '', precio: p.modalidad === 'venta' ? p.cotPrecio : '',
+    cuota: p.modalidad === 'alquiler' ? p.cotPrecio : '', precio: p.modalidad === 'venta' ? p.cotPrecio : '', moneda: p.cotMoneda || 'ARS',
     garantiaHasta: p.modalidad === 'venta' && meses ? sumarMeses(inicio, meses) : undefined, estadoPago: 'Al día'
   };
   startWizard(pasosPaciente(true), datos, v => {
