@@ -1,7 +1,7 @@
 /* Informes en PDF y exportación de contactos (CSV). */
 'use strict';
 
-let filtrosInf = { informe: 'cuentas', desde: '', hasta: '', clase: '', tipo: '', etapa: '', provincia: '', tipoAct: '' };
+let filtrosInf = { informe: 'cuentas', desde: '', hasta: '', clase: '', tipo: '', etapa: '', provincia: '', tipoAct: '', cuentaId: '', estadoPros: '' };
 
 /* Textos según la categoría elegida (cuentas, partners o ambas). */
 const nombreCol = () => ({ cuenta: 'Institución', partner: 'Partner' }[filtrosInf.clase] || 'Cuenta / partner');
@@ -26,6 +26,7 @@ function renderInformes() {
         ${[['cuentas', 'Listado de cuentas y partners', 'Etapa, contactos decisores, última actividad y próximo seguimiento.'],
            ['actividades', 'Actividades del período', 'Contactos, reuniones, cotizaciones, licitaciones, ventas, alquileres, oportunidades, acuerdos, eventos, garantías, soporte y consultas.'],
            ['negocios', 'Cotizaciones, licitaciones, oportunidades, ventas y alquileres', 'Montos y estados, con totales por moneda.'],
+           ['prospectos', 'Prospectos de pacientes', 'Cotizaciones a pacientes pedidas por obras sociales: precio, margen y estado.'],
            ['contactos', 'Contactos (archivo CSV)', 'Para abrir en Excel o importar en Google Contactos.']]
           .map(([k, l, d]) => `<button type="button" class="${f.informe === k ? 'on' : ''}" data-val="${k}"><b>${l}</b><small>${d}</small></button>`).join('')}
       </div>
@@ -38,10 +39,13 @@ function renderInformes() {
         <div class="form-row"><label for="i-hasta">Hasta</label><input class="field" type="date" id="i-hasta" value="${esc(f.hasta)}"></div>
       </div>
       <div class="chips mb">${[['mes', 'Este mes'], ['trim', 'Últimos 3 meses'], ['anio', 'Este año'], ['todo', 'Todo']].map(([k, l]) => `<button type="button" class="chip" data-per="${k}">${l}</button>`).join('')}</div>` : ''}
+      ${f.informe === 'prospectos' ? `${sel('i-os', 'Obra social', 'Todas', unicos(prospectos().map(p => p.cuentaId)).map(id => [id, (findCuenta(id) || {}).nombre || '—']), f.cuentaId)}
+        ${sel('i-epros', 'Estado', 'Todos', Object.entries(ESTADO_PROS), f.estadoPros)}` : `
       ${partners().length ? sel('i-clase', 'Categoría', 'Cuentas y partners', [['cuenta', 'Sólo cuentas'], ['partner', 'Sólo partners']], f.clase) : ''}
       ${sel('i-tipo', 'Tipo', 'Todos', unicos(base.map(c => c.tipo)), f.tipo)}
       ${sel('i-etapa', 'Etapa', 'Todas', [...ETAPAS, ...ETAPAS_PARTNER].filter(e => base.some(c => c.etapa === e[0])), f.etapa)}
       ${sel('i-prov', 'Provincia', 'Todas', unicos(base.map(c => c.provincia)), f.provincia)}
+      `}
       ${f.informe === 'actividades' ? sel('i-tact', 'Tipo de actividad', 'Todas', Object.entries(TIPOS_ACT).map(([k, v]) => [k, v.l]), f.tipoAct) : ''}
       <button class="btn primary" type="submit">${f.informe === 'contactos' ? 'Descargar CSV' : 'Generar PDF'}</button>
     </form>`;
@@ -62,13 +66,14 @@ function renderInformes() {
     if (!window.jspdf) { toast('No se pudo cargar el generador de PDF.'); return; }
     if (filtrosInf.informe === 'cuentas') await pdfCuentas();
     else if (filtrosInf.informe === 'actividades') await pdfActividades(false);
+    else if (filtrosInf.informe === 'prospectos') await pdfProspectos();
     else await pdfActividades(true);
   };
 }
 
 function leerFiltros() {
   const v = id => ($('#' + id) ? $('#' + id).value : '');
-  Object.assign(filtrosInf, { desde: v('i-desde'), hasta: v('i-hasta'), clase: v('i-clase'), tipo: v('i-tipo'), etapa: v('i-etapa'), provincia: v('i-prov'), tipoAct: v('i-tact') });
+  Object.assign(filtrosInf, { desde: v('i-desde'), hasta: v('i-hasta'), clase: v('i-clase'), tipo: v('i-tipo'), etapa: v('i-etapa'), provincia: v('i-prov'), tipoAct: v('i-tact'), cuentaId: v('i-os'), estadoPros: v('i-epros') });
 }
 
 const cuentasFiltradas = () => baseInf()

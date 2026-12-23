@@ -26,6 +26,7 @@ const estadoBase = () => ({ filtro: '', tipo: '', etapa: '', provincia: '', orde
 const estadosLista = { cuenta: estadoBase(), partner: estadoBase() };
 
 function renderCuentas(clase = 'cuenta') {
+  if (clase === 'cuenta' && vistaCuentas === 'prospectos') return renderProspectos();
   const P = CLASES[clase];
   const estadoLista = estadosLista[clase];
   const repintar = () => renderCuentas(clase);
@@ -50,6 +51,7 @@ function renderCuentas(clase = 'cuenta') {
 
   view.innerHTML = `
     ${bannerInstalar()}
+    ${clase === 'cuenta' ? pestanasCuentas() : ''}
     <div class="actions">
       <button class="btn primary" id="btn-nueva">+ ${P.nuevo}</button>
       <button class="btn" id="btn-act-rapida" ${todas.length ? '' : 'disabled'}>+ Actividad</button>
@@ -75,6 +77,7 @@ function renderCuentas(clase = 'cuenta') {
     ` : `<div class="empty">${P.vacio}</div>`}
     ${piePrivacidad()}
   `;
+  if (clase === 'cuenta') conectarPestanasCuentas();
   $('#btn-nueva').onclick = () => renderFormCuenta(null, clase);
   $('#btn-act-rapida').onclick = () => renderElegirCuentaActividad(clase);
   conectarInstalar();
@@ -177,6 +180,8 @@ function renderCuenta(id) {
         </div>`).join('') || '<p class="hint">Sin contactos. Agregue uno con <b>+ Contacto</b>.</p>'}
     </div>
 
+    ${bloqueProspectosCuenta(c)}
+
     <div class="card">
       <div class="row-between"><h2>Próximas acciones (${accionesPendientes(c).length})</h2>
         <button class="btn small primary" id="nueva-accion">+ Acción</button></div>
@@ -201,6 +206,7 @@ function renderCuenta(id) {
   $('#nueva-act').onclick = () => renderFormActividad(id, null, null, volver);
   $('#nueva-accion').onclick = () => renderFormAccion(id, null, volver);
   conectarAcciones(view, volver);
+  conectarProspectosCuenta(c);
   view.querySelectorAll('[data-ft]').forEach(b => (b.onclick = () => { renderCuenta.filtro = { ...(renderCuenta.filtro || {}), [id]: b.dataset.ft }; renderCuenta(id); }));
   view.querySelectorAll('[data-editar-contacto]').forEach(b => (b.onclick = () => renderFormContacto(id, b.dataset.editarContacto)));
   view.querySelectorAll('[data-act]').forEach(b => (b.onclick = e => {

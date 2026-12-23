@@ -254,3 +254,9 @@ input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: n
 input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-date-and-time-value { min-height: 1.4em; }
 .form-row, .card, .grid2 > * { min-width: 0; }
 .pie-legal { text-align: center; color: var(--muted); font-size: .8rem; margin: 24px 0 8px; }
+
+/* Prospectos de pacientes */
+.count b.precio { font-size: 1rem; white-space: nowrap; }
+.interno { background: var(--bg, #f3f6f9); border: 1px dashed var(--border); border-radius: 10px; padding: 8px 10px; margin: 6px 0 10px; }
+.negativo { color: var(--danger); }
+.pestanas button { font-size: .9rem; }

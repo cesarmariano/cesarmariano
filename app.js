@@ -32,7 +32,7 @@ const PROVINCIAS = ['Buenos Aires', 'CABA', 'Catamarca', 'Chaco', 'Chubut', 'Có
   'Tierra del Fuego', 'Tucumán'];
 const MONEDAS = ['ARS', 'USD'];
 const REMITENTE_BASE = 'cotizaciones.alveon@gmail.com';
-const VERSION = '1.11 (17/12/2026)';
+const VERSION = '1.12 (23/12/2026)';
 
 /* Tipos de actividad. "etapa": etapa comercial a la que avanza la cuenta al registrarla.
    "campos": datos propios del tipo (además de fecha, contactos, detalle y seguimiento). */
@@ -149,10 +149,14 @@ const CONFIG_BASE = {
 };
 
 function normalizar(d) {
-  const base = { cuentas: [], config: { ...CONFIG_BASE, productos: PRODUCTOS_BASE.slice() } };
+  const base = { cuentas: [], prospectos: [], config: { ...CONFIG_BASE, productos: PRODUCTOS_BASE.slice() } };
   if (!d || !Array.isArray(d.cuentas)) return base;
   d.config = { ...CONFIG_BASE, ...(d.config || {}) };
   if (!Array.isArray(d.config.productos) || !d.config.productos.length) d.config.productos = PRODUCTOS_BASE.slice();
+  d.prospectos = (Array.isArray(d.prospectos) ? d.prospectos : []).map(p => ({
+    ...p, id: p.id || uid(), estado: p.estado || 'abierto', actualizado: p.actualizado || p.creado || '',
+    registros: (p.registros || []).map(r => ({ ...r, id: r.id || uid(), actualizado: r.actualizado || p.actualizado || '' }))
+  }));
   d.cuentas.forEach(c => {
     c.actualizado = c.actualizado || c.creado || '';
     c.clase = c.clase === 'partner' ? 'partner' : 'cuenta';
@@ -219,7 +223,8 @@ function combinar(a, b) {
       acciones: porId(x.acciones, y.acciones, masNuevo)
     };
   });
-  return { cuentas: cuentasComb, config };
+  const prospectosComb = porId(a.prospectos, b.prospectos, (x, y) => ({ ...masNuevo(x, y), registros: porId(x.registros, y.registros, masNuevo) }));
+  return { cuentas: cuentasComb, prospectos: prospectosComb, config };
 }
 
 /* ---------- Utilidades ---------- */

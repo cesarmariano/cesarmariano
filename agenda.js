@@ -7,10 +7,14 @@ let agendaTodo = false;
 function itemsAgenda() {
   const h = hoy();
   const lim = n => sumarDias(h, n);
-  const g = { acc: [], seg: [], lic: [], opo: [], prop: [], alq: [], gar: [], sop: [] };
+  const g = { acc: [], pros: [], seg: [], lic: [], opo: [], prop: [], alq: [], gar: [], sop: [] };
   todas().forEach(c => accionesPendientes(c).forEach(x => {
     if (agendaTodo || x.fecha <= lim(14)) g.acc.push({ c, x, fecha: `${x.fecha} ${x.hora || ''}` });
   }));
+  prospectos().filter(p => p.estado === 'abierto').forEach(p => {
+    const vencida = p.cotValidez && p.cotValidez < h;
+    if (agendaTodo || (p.proximoSeguimiento && p.proximoSeguimiento <= lim(14)) || vencida) g.pros.push({ p, fecha: p.proximoSeguimiento || '' });
+  });
   todas().forEach(c => actividadesDe(c).forEach(a => {
     const d = a.datos || {};
     const base = { c, a };
@@ -54,6 +58,13 @@ function renderAgenda() {
     ${!todas().length ? '<div class="empty">Todavía no hay cuentas ni partners cargados.</div>' : !total ? '<div class="empty">No hay pendientes. </div>' : ''}
     ${bloque('Próximas acciones', g.acc, it => itemAccion(it.c, it.x, true),
       agendaTodo ? 'Sin acciones pendientes.' : 'Sin acciones en los próximos 14 días.')}
+    ${prospectos().length ? bloque('Prospectos de pacientes', g.pros, it => `
+      <div class="agenda-item" data-pros-ag="${it.p.id}">
+        <div class="name">${esc(it.p.nombre)}</div>
+        <div class="sub">${esc([nombreOS(it.p), it.p.equipo, it.p.modalidad].filter(Boolean).join(' · '))}</div>
+        <div class="pills">${it.fecha ? pillFecha(it.fecha, 'Próximo contacto') : '<span class="pill neutral">Sin fecha de contacto</span>'}
+          ${it.p.cotValidez && it.p.cotValidez < hoy() ? '<span class="pill warn">Cotización vencida</span>' : ''}</div></div>`,
+      agendaTodo ? 'Sin prospectos en curso.' : 'Sin contactos con prospectos en los próximos 14 días.') : ''}
     ${bloque('Seguimientos', g.seg, it => `
       <div class="agenda-item" data-cuenta="${it.c.id}">
         ${cab(it)}
@@ -97,6 +108,7 @@ function renderAgenda() {
       'Sin casos abiertos.')}`;
 
   conectarAcciones(view, renderAgenda);
+  view.querySelectorAll('[data-pros-ag]').forEach(el => (el.onclick = () => renderProspecto(el.dataset.prosAg, renderAgenda)));
   view.querySelectorAll('[data-todo]').forEach(b => (b.onclick = () => { agendaTodo = b.dataset.todo === '1'; renderAgenda(); }));
   view.querySelectorAll('[data-cuenta]').forEach(el => (el.onclick = e => {
     if (e.target.closest('button')) return;

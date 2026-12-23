@@ -18,6 +18,15 @@ Sección propia, separada de las cuentas, para documentar y seguir alianzas que 
 - Actividades propias: **Oportunidad de negocio** (cliente destinatario, productos, monto estimado, estado), **Licitación conjunta** (organismo, expediente, rol de Alveon, apertura, monto, estado), **Acuerdo o convenio** (tipo, vigencia, estado) y **Difusión o evento** (congreso, jornada, feria, charla, webinar; lugar, asistentes, resultado), además de contacto inicial, reunión y comunicaciones.
 - Aparecen en la agenda, en la difusión masiva y en los informes, con un filtro de categoría (cuentas, partners o ambas).
 
+### Prospectos de pacientes
+En **Cuentas**, la pestaña **Prospectos** reúne las cotizaciones para pacientes que pide una obra social (mismo modelo que los prospectos de la app de visitas médicas), cada una asociada a la obra social que la solicitó.
+- Obra social, persona que la pidió y n.º de pedido, expediente o autorización.
+- Paciente: nombre, DNI, n.º de afiliado, celular, familiar o contacto, ubicación, diagnóstico y médico que lo indicó.
+- Cotización: equipo, modalidad (alquiler o venta), marca, modelo, fecha, precio, costo de uso interno y margen calculado, condiciones de pago, garantía y validez (15 días por defecto).
+- Seguimiento: próximo contacto (con botón para Google Calendar), registro de contactos e historial de cambios de la cotización.
+- Estados: En curso, Aprobado por la obra social (ofrece registrar la venta o el alquiler en la cuenta) y No avanzó (con motivo).
+- Aparecen en la ficha de la obra social, en la agenda y en Informes (PDF de prospectos y ficha de cada prospecto).
+
 ### Contactos (uno o varios por cuenta)
 - Nombre, posición o cargo, área, rol en la decisión (**Decisor**, **Influye en la decisión**, **No decide**), correo, celular para WhatsApp, teléfono fijo o interno y notas.
 - Botones **Correo**, **WhatsApp** y **Llamar**: sólo aparecen los que tienen el dato cargado (no todos los contactos dan su celular).
