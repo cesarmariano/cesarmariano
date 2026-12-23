@@ -4,7 +4,7 @@ const CACHE = 'alveon-' + self.ALVEON_VERSION;
 const FILES = [
   './', './index.html', './instalar.html', './styles.css', './app.js', './config.js', './version.js', './drive.js', './pacientes.js', './prospectos.js', './main.js',
   './manifest.webmanifest', './logo.jpg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
-  './lib/jspdf.umd.min.js', './lib/jspdf.plugin.autotable.min.js', './lib/qrcode.js'
+  './lib/jspdf.umd.min.js', './lib/jspdf.plugin.autotable.min.js', './lib/qrcode.js', './lib/pdfjs/pdf.min.js', './lib/pdfjs/pdf.worker.min.js'
 ];
 
 self.addEventListener('install', e => {

@@ -336,13 +336,20 @@ function bloqueArchivos(p) {
   if (!lista.length) return '';
   return `<div class="label" style="margin-top:4px">PDF de la cotización</div>
     ${lista.map(a => `<div class="archivo">
-      <a href="${esc(urlArchivo(a))}" target="_blank" rel="noopener">📄 ${esc(a.nombre || 'Archivo')}</a>
-      <button class="chip" data-quitar-arch="${esc(a.id)}">Quitar</button></div>`).join('')}`;
+      <button type="button" class="archivo-nombre" data-ver-arch="${esc(a.id)}">📄 ${esc(a.nombre || 'Archivo')}</button>
+      <span class="chips" style="flex:none">
+        <button class="chip on" data-ver-arch="${esc(a.id)}">Ver PDF</button>
+        <button class="chip" data-quitar-arch="${esc(a.id)}">Quitar</button>
+      </span></div>`).join('')}`;
 }
 
 function conectarArchivos(p, volver) {
   const b = $('#btn-adjuntar');
   if (b) b.onclick = () => adjuntarPDF(p, volver);
+  view.querySelectorAll('[data-ver-arch]').forEach(x => (x.onclick = () => {
+    const a = archivosDe(p).find(y => y.id === x.dataset.verArch);
+    if (a) verPDF(a);
+  }));
   view.querySelectorAll('[data-quitar-arch]').forEach(x => (x.onclick = () => {
     if (!confirm('¿Quitar este PDF de la cotización? El archivo no se borra de Google Drive.')) return;
     p.cotArchivos = (p.cotArchivos || []).map(a => (a.id === x.dataset.quitarArch ? { id: a.id, borrado: true, actualizado: ahora() } : a));
@@ -417,4 +424,83 @@ function elegirDeLista(lista, yaAdjuntos, carpeta) {
     capa.querySelector('#pdf-ok').onclick = () => cerrar(lista.filter(a => elegidos.has(a.id)));
     pintar();
   });
+}
+
+/* ---------- Visor de PDF dentro de la aplicación ----------
+   Descarga el PDF con la cuenta de Google conectada y lo muestra con PDF.js (todas las páginas, en el iPhone
+   y en la computadora), sin depender de qué cuenta tenga abierta el navegador. */
+let pdfjsPromise = null;
+function cargarPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (!pdfjsPromise) {
+    pdfjsPromise = new Promise((ok, mal) => {
+      const s = document.createElement('script');
+      s.src = 'lib/pdfjs/pdf.min.js';
+      s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js'; ok(window.pdfjsLib); };
+      s.onerror = () => { pdfjsPromise = null; mal(new Error('No se pudo cargar el visor de PDF. Verifique la conexión.')); };
+      document.head.appendChild(s);
+    });
+  }
+  return pdfjsPromise;
+}
+
+async function verPDF(a) {
+  if (!clientId()) { toast('Falta configurar Google Drive en Ajustes.', 6000); return; }
+  const capa = document.createElement('div');
+  capa.className = 'visor-pdf'; capa.setAttribute('role', 'dialog'); capa.setAttribute('aria-modal', 'true');
+  capa.innerHTML = `
+    <div class="visor-barra">
+      <button type="button" class="btn" id="visor-cerrar">Cerrar</button>
+      <span class="visor-titulo">${esc(a.nombre || 'PDF')}</span>
+      <button type="button" class="btn" id="visor-compartir" disabled>${navigator.share ? 'Compartir' : 'Descargar'}</button>
+    </div>
+    <div class="visor-paginas" id="visor-paginas"><p class="visor-estado">Abriendo el PDF…</p></div>
+    <div class="visor-pie"><a href="${esc(urlArchivo(a))}" target="_blank" rel="noopener">Abrir en Google Drive</a></div>`;
+  const cerrar = () => { capa.remove(); document.body.classList.remove('sin-scroll'); };
+  capa.querySelector('#visor-cerrar').onclick = cerrar;
+  const estado = t => { const c = capa.querySelector('#visor-paginas'); c.innerHTML = `<p class="visor-estado">${esc(t)}</p>`; };
+  try {
+    // La autorización (si hace falta) se pide en el mismo toque, antes de cualquier espera.
+    const permiso = Drive.tieneLectura() ? Promise.resolve() : Drive.autorizar(clientId(), { cuenta: local.cuenta, lectura: true });
+    document.body.appendChild(capa); document.body.classList.add('sin-scroll');
+    await permiso;
+    const [datos, pdfjs] = await Promise.all([Drive.descargar(a.id), cargarPdfJs()]);
+    const nombre = /\.pdf$/i.test(a.nombre || '') ? a.nombre : (a.nombre || 'cotizacion') + '.pdf';
+    const blob = new Blob([datos], { type: 'application/pdf' });
+    const bCompartir = capa.querySelector('#visor-compartir');
+    bCompartir.disabled = false;
+    bCompartir.onclick = async () => {
+      const file = new File([blob], nombre, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: nombre }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      descargar(blob, nombre);
+    };
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(datos.slice(0)) }).promise;
+    const cont = capa.querySelector('#visor-paginas');
+    cont.innerHTML = '';
+    const ancho = Math.min(cont.clientWidth || window.innerWidth, 900) - 16;
+    const escalaPantalla = Math.min(window.devicePixelRatio || 1, 2);
+    for (let n = 1; n <= pdf.numPages; n++) {
+      if (!capa.isConnected) return;                       // el usuario cerró el visor
+      const pagina = await pdf.getPage(n);
+      const base = pagina.getViewport({ scale: 1 });
+      const vp = pagina.getViewport({ scale: (ancho / base.width) * escalaPantalla });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
+      canvas.style.width = Math.floor(vp.width / escalaPantalla) + 'px';
+      canvas.setAttribute('aria-label', `Página ${n} de ${pdf.numPages}`);
+      cont.appendChild(canvas);
+      await pagina.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+    }
+    const pie = document.createElement('p'); pie.className = 'visor-estado';
+    pie.textContent = pdf.numPages === 1 ? '1 página' : `${pdf.numPages} páginas`;
+    cont.appendChild(pie);
+  } catch (e) {
+    if (!capa.isConnected) { toast(e.message || 'No se pudo abrir el PDF.', 8000); return; }
+    const msg = /404/.test(e.message || '') ? 'El archivo ya no está en Google Drive (puede haber sido borrado o movido a la papelera).'
+      : /403/.test(e.message || '') ? 'No hay permiso para abrir este archivo con la cuenta conectada. Use "Abrir en Google Drive".'
+      : e.message || 'No se pudo abrir el PDF.';
+    estado(msg);
+  }
 }

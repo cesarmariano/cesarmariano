@@ -141,13 +141,14 @@ const Drive = (() => {
 
   async function api(url, opts = {}) {
     const corte = new AbortController();
-    const reloj = setTimeout(() => corte.abort(), 30000);
+    const reloj = setTimeout(() => corte.abort(), opts.tiempo || 30000);
     let r;
     try {
-      r = await fetch(url, { ...opts, signal: corte.signal, headers: { Authorization: 'Bearer ' + token, ...(opts.headers || {}) } });
+      const { tiempo, ...resto } = opts;
+      r = await fetch(url, { ...resto, signal: corte.signal, headers: { Authorization: 'Bearer ' + token, ...(opts.headers || {}) } });
     } catch (e) {
       throw new Error(e.name === 'AbortError'
-        ? 'Google Drive no respondió en 30 segundos. Verifique la conexión y vuelva a intentar.'
+        ? `Google Drive no respondió en ${Math.round((opts.tiempo || 30000) / 1000)} segundos. Verifique la conexión y vuelva a intentar.`
         : 'No se pudo comunicar con Google Drive. Si usa una extensión de bloqueo de anuncios o de privacidad, desactívela para este sitio.');
     } finally { clearTimeout(reloj); }
     if (r.ok) return r;
@@ -284,5 +285,11 @@ const Drive = (() => {
     return ((await r.json()).files || []).map(f => ({ id: f.id, nombre: f.name, url: f.webViewLink, modificado: f.modifiedTime }));
   }
 
-  return { autorizar, precargar, sincronizar, tieneToken, tieneLectura, desconectar, olvidarToken, cuenta, urlRedireccion, leerRedireccion, elegirArchivos, listarPDF };
+  // Contenido de un archivo de Drive (requiere el permiso de lectura para archivos que la aplicación no creó).
+  async function descargar(id) {
+    const r = await api(`${API}/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, { tiempo: 90000 });
+    return r.arrayBuffer();
+  }
+
+  return { autorizar, precargar, sincronizar, tieneToken, tieneLectura, desconectar, olvidarToken, cuenta, urlRedireccion, leerRedireccion, elegirArchivos, listarPDF, descargar };
 })();

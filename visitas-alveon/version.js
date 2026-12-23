@@ -5,8 +5,9 @@
    - CORRECCIÓN: corrección de errores.
    Al publicar cambios: aumentar el número y agregar la entrada al principio de NOVEDADES.
    También lo usa sw.js para que cada dispositivo descargue la versión nueva. */
-self.ALVEON_VERSION = '2.13.0';
+self.ALVEON_VERSION = '2.14.0';
 self.ALVEON_NOVEDADES = [
+  { v: '2.14.0', fecha: '2026-12-23', cambios: ['Botón "Ver PDF": la cotización se abre dentro de la aplicación, con la cuenta de Google conectada.', 'Desde el visor se puede compartir (WhatsApp, correo) o descargar el PDF.'] },
   { v: '2.13.0', fecha: '2026-12-23', cambios: ['"Adjuntar PDF" muestra la lista de la carpeta Cotizaciones Alveon dentro de la aplicación (funciona también en el iPhone).', 'Se pide una sola vez el permiso de lectura de Google Drive para ver esa carpeta.'] },
   { v: '2.12.1', fecha: '2026-12-23', cambios: ['Clave del selector de Google Drive incorporada: "Adjuntar PDF" funciona en todos los dispositivos sin configurar nada.'] },
   { v: '2.12.0', fecha: '2026-12-23', cambios: ['Prospectos: botón "Adjuntar PDF" para elegir la cotización en Google Drive (carpeta Cotizaciones Alveon) o subirla desde el dispositivo.', 'Los PDF adjuntos se abren desde la ficha y siguen visibles cuando el prospecto pasa a ser paciente.'] },
