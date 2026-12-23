@@ -22,7 +22,8 @@ const nombreModalidad = t => (MODALIDADES.find(x => x[0] === t) || [, '—'])[1]
 const tipoCorto = t => (t === 'cpap' ? 'CPAP' : 'Concentrador');
 
 /* ---------- Datos ---------- */
-const pacientesActivos = () => db.pacientes.filter(p => !p.borrado);
+// Pacientes (activos y finalizados), sin los prospectos, que tienen su propia lista.
+const pacientesActivos = () => db.pacientes.filter(p => !p.borrado && p.estado !== 'prospecto' && p.estado !== 'descartado');
 const findPaciente = id => db.pacientes.find(p => p.id === id && !p.borrado);
 const num = v => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 // Orden cronológico estable: por fecha y, en el mismo día, por orden de carga.
@@ -144,6 +145,8 @@ const gravedad = p => alertasPaciente(p).reduce((s, a) => s + (a.cls === 'late' 
 
 /* ---------- Lista de pacientes ---------- */
 let estadoPac = { filtro: '', modalidad: '', tipo: '', soloAlertas: false, verFinalizados: false, orden: 'actividad' };
+estadoPac.vista = 'pacientes'; estadoPac.verDescartados = false;
+try { if (localStorage.getItem('alveon-vista-pacientes') === 'prospectos') estadoPac.vista = 'prospectos'; } catch (_) { /* sin almacenamiento */ }
 try { const o = localStorage.getItem('alveon-orden-pacientes'); if (['actividad', 'avisos', 'nombre'].includes(o)) estadoPac.orden = o; } catch (_) { /* sin almacenamiento */ }
 
 // Última actividad registrada (control, servicio, cobro, instalación, etc.).
@@ -152,6 +155,7 @@ const fechaUltimaActividad = p => (ultimaActividad(p) || {}).fecha || '';
 
 function renderPacientes() {
   seccion = 'pacientes';
+  if (estadoPac.vista === 'prospectos') return renderProspectos();
   setHeader('Pacientes', null);
   const q = estadoPac.filtro.trim().toLowerCase();
   const base = pacientesActivos().filter(p => estadoPac.verFinalizados ? p.estado !== 'activo' : p.estado === 'activo');
@@ -174,6 +178,7 @@ function renderPacientes() {
 
   view.innerHTML = `
     ${bannerInstalar()}
+    ${pestanasPacientes()}
     <div class="actions">
       <button class="btn primary" id="btn-nuevo">+ Nuevo paciente</button>
       <button class="btn" id="btn-pdf" ${activosPac.length || base.length ? '' : 'disabled'}>Generar PDF</button>
@@ -197,7 +202,7 @@ function renderPacientes() {
 
   $('#btn-nuevo').onclick = () => startWizard(pasosPaciente(true), {}, guardarNuevoPaciente, 'Nuevo paciente');
   $('#btn-pdf').onclick = renderFiltrosPDFPac;
-  conectarInstalar();
+  conectarInstalar(); conectarPestanas();
   const b = $('#buscar');
   if (b) b.oninput = () => {
     estadoPac.filtro = b.value;
@@ -344,6 +349,7 @@ function datosPaciente(p, v) {
 function renderDetallePaciente(id, volver) {
   seccion = 'pacientes';
   const p = findPaciente(id);
+  if (p && esProspecto(p)) return renderDetalleProspecto(id);
   if (!p) return renderPacientes();
   const atras = volver || renderPacientes;
   setHeader(p.nombre, atras);

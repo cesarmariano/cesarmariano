@@ -1128,7 +1128,9 @@ const NOMBRES_CAMPO = {
   tipo: 'Tipo de equipo', modalidad: 'Modalidad', marca: 'Marca', modelo: 'Modelo', serie: 'Número de serie', flujo: 'Flujo (L/min)',
   horasIndicadas: 'Horas indicadas por día', presion: 'Presión', mascara: 'Máscara', alqInicio: 'Inicio del alquiler', alqFin: 'Fin del contrato',
   cuota: 'Cuota mensual', estadoPago: 'Estado del pago', ventaFecha: 'Fecha de venta', precio: 'Precio', garantiaHasta: 'Garantía hasta',
-  proximoControl: 'Próximo control', proximoServicio: 'Próximo mantenimiento', estado: 'Estado'
+  proximoControl: 'Próximo control', proximoServicio: 'Próximo mantenimiento', estado: 'Estado',
+  cotFecha: 'Fecha de la cotización', cotPrecio: 'Precio cotizado', cotCondiciones: 'Condiciones de pago', cotGarantia: 'Garantía',
+  cotValidez: 'Cotización válida hasta', proximoSeguimiento: 'Próximo contacto'
 };
 
 function textoValor(c, v) {

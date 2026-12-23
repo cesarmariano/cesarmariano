@@ -242,3 +242,6 @@ input[type="date"].field, input[type="time"].field, input[type="month"].field {
 #aviso-version span { flex: 1; }
 #aviso-version .btn { width: auto; min-height: 42px; }
 .visit .meta { gap: 10px; } .visit .meta span:last-child { white-space: nowrap; }
+.pestanas { margin-bottom: 14px; }
+.pestanas button { min-height: 46px; font-size: .95rem; }
+.count b.precio { font-size: 1.05rem; white-space: nowrap; }
