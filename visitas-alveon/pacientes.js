@@ -413,6 +413,7 @@ function renderDetallePaciente(id, volver) {
     </div>
 
     <div class="card">
+      ${archivosDe(p).length ? `${bloqueArchivos(p)}<button class="btn" id="btn-adjuntar" style="margin:8px 0 14px">Adjuntar PDF</button>` : ''}
       <h2>Paciente</h2>
       <div class="grid2">
         <div>${fila('DNI', esc(p.dni))}</div>
@@ -465,6 +466,7 @@ function renderDetallePaciente(id, volver) {
     cambiar(p, { proximoControl: v.proximoControl || '' }); save(); renderDetallePaciente(p.id, volver);
   }, 'Próximo control', () => renderDetallePaciente(p.id, volver));
   $('#btn-ficha').onclick = () => fichaPDF(p);
+  conectarArchivos(p, () => renderDetallePaciente(p.id, volver));
   $('#btn-borrar').onclick = () => {
     if (!confirm(`¿Eliminar a ${p.nombre} y todo su historial? Esta acción no se puede deshacer.\nSi el paciente dejó el servicio, use "Registrar actividad → Retiro del equipo" para conservar el historial.`)) return;
     marcarBorrado(p, 'registros');

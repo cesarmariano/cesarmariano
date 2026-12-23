@@ -216,7 +216,11 @@ function renderDetalleProspecto(id) {
         </div>` : ''}
       ${fila('Condiciones de pago', esc(p.cotCondiciones))}
       ${fila('Garantía', esc(p.cotGarantia))}
-      <button class="btn" id="btn-edit-cot">Editar cotización</button>
+      ${bloqueArchivos(p)}
+      <div class="actions" style="margin:10px 0 0">
+        <button class="btn" id="btn-edit-cot">Editar cotización</button>
+        <button class="btn" id="btn-adjuntar">Adjuntar PDF</button>
+      </div>
     </div>
 
     <div class="card">
@@ -258,6 +262,7 @@ function renderDetalleProspecto(id) {
   $('#btn-edit').onclick = editar;
   if ($('#btn-edit2')) $('#btn-edit2').onclick = editar;
   // Editar sólo la cotización; si cambia, queda registrada en el seguimiento.
+  conectarArchivos(p, volverAqui);
   $('#btn-edit-cot').onclick = () => {
     const pasos = pasosProspecto(false).filter(x => x.q === 'Cotización');
     startWizard(pasos, { ...p }, v => {
@@ -294,7 +299,7 @@ function renderDetalleProspecto(id) {
 }
 
 const NOMBRE_ACT_PROS = { cotizacion: 'Cotización', cotizacion_cambio: 'Cotización modificada', seguimiento: 'Contacto', descarte: 'No le interesó',
-  reapertura: 'Prospecto reabierto', conversion: 'Pasó a ser paciente' };
+  reapertura: 'Prospecto reabierto', conversion: 'Pasó a ser paciente', documento: 'PDF adjunto' };
 // En la ficha de un paciente que fue prospecto, el historial de la cotización se ve con estos nombres.
 Object.assign(NOMBRE_ACT, NOMBRE_ACT_PROS);
 
@@ -319,4 +324,53 @@ function convertirEnPaciente(p) {
     estadoPac.vista = 'pacientes';
     renderDetallePaciente(p.id);
   }, 'Pasó a ser paciente', () => renderDetalleProspecto(p.id));   // paso a paso, ya completado, para pedir lo que falte
+}
+
+/* ---------- PDF de la cotización (Google Drive) ---------- */
+const archivosDe = p => (p.cotArchivos || []).filter(a => !a.borrado);
+// Sólo se abren direcciones de Google Drive; si no, se arma la dirección a partir del identificador.
+const urlArchivo = a => (/^https:\/\/(drive|docs)\.google\.com\//.test(a.url || '') ? a.url : `https://drive.google.com/file/d/${encodeURIComponent(a.id)}/view`);
+
+function bloqueArchivos(p) {
+  const lista = archivosDe(p);
+  if (!lista.length) return '';
+  return `<div class="label" style="margin-top:4px">PDF de la cotización</div>
+    ${lista.map(a => `<div class="archivo">
+      <a href="${esc(urlArchivo(a))}" target="_blank" rel="noopener">📄 ${esc(a.nombre || 'Archivo')}</a>
+      <button class="chip" data-quitar-arch="${esc(a.id)}">Quitar</button></div>`).join('')}`;
+}
+
+function conectarArchivos(p, volver) {
+  const b = $('#btn-adjuntar');
+  if (b) b.onclick = () => adjuntarPDF(p, volver);
+  view.querySelectorAll('[data-quitar-arch]').forEach(x => (x.onclick = () => {
+    if (!confirm('¿Quitar este PDF de la cotización? El archivo no se borra de Google Drive.')) return;
+    p.cotArchivos = (p.cotArchivos || []).map(a => (a.id === x.dataset.quitarArch ? { id: a.id, borrado: true, actualizado: ahora() } : a));
+    p.actualizado = ahora(); save(); volver();
+  }));
+}
+
+/* Abre el selector de Google en la carpeta "Cotizaciones Alveon". Debe llamarse desde el toque del botón:
+   si hace falta, primero se abre la ventana de autorización de Google. */
+async function adjuntarPDF(p, volver) {
+  const cfg = window.ALVEON_CONFIG || {};
+  const apiKey = cfg.googleApiKey || local.apiKey;
+  if (!apiKey) { toast('Falta la clave de API de Google para usar el selector de Drive. Vea Ajustes.', 8000); return; }
+  if (!clientId()) { toast('Falta configurar Google Drive en Ajustes.', 6000); return; }
+  try {
+    if (!Drive.tieneToken()) await Drive.autorizar(clientId(), { cuenta: local.cuenta });
+    const elegidos = await Drive.elegirArchivos({ apiKey, appId: clientId().split('-')[0], carpeta: cfg.carpetaCotizaciones, titulo: 'PDF de la cotización' });
+    if (!elegidos.length) return;
+    const ya = new Set(archivosDe(p).map(a => a.id));
+    const nuevos = elegidos.filter(a => !ya.has(a.id));
+    if (!nuevos.length) { toast('Ese PDF ya estaba adjunto.'); return; }
+    p.cotArchivos = [...(p.cotArchivos || []).filter(a => !nuevos.some(n => n.id === a.id)),
+      ...nuevos.map(a => ({ id: a.id, nombre: a.nombre, url: a.url, agregado: hoy(), actualizado: ahora() }))];
+    p.registros.push({ id: uid(), fecha: hoy(), tipo: 'documento', descripcion: 'PDF adjunto: ' + nuevos.map(a => a.nombre).join(', ') });
+    p.actualizado = ahora(); save();
+    toast(nuevos.length === 1 ? 'PDF adjuntado.' : `${nuevos.length} PDF adjuntados.`);
+    volver();
+  } catch (e) {
+    toast(e.message || 'No se pudo abrir el selector de Google Drive.', 8000);
+  }
 }

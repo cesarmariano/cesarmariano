@@ -5,8 +5,9 @@
    - CORRECCIÓN: corrección de errores.
    Al publicar cambios: aumentar el número y agregar la entrada al principio de NOVEDADES.
    También lo usa sw.js para que cada dispositivo descargue la versión nueva. */
-self.ALVEON_VERSION = '2.11.0';
+self.ALVEON_VERSION = '2.12.0';
 self.ALVEON_NOVEDADES = [
+  { v: '2.12.0', fecha: '2026-12-23', cambios: ['Prospectos: botón "Adjuntar PDF" para elegir la cotización en Google Drive (carpeta Cotizaciones Alveon) o subirla desde el dispositivo.', 'Los PDF adjuntos se abren desde la ficha y siguen visibles cuando el prospecto pasa a ser paciente.'] },
   { v: '2.11.0', fecha: '2026-12-23', cambios: ['Cotizaciones: moneda (ARS o USD), costo y margen de venta en porcentaje (se calcula solo con el costo).', 'Pacientes: la cuota y el precio se guardan con su moneda.'] },
   { v: '2.10.0', fecha: '2026-12-23', cambios: ['Pacientes: nueva pestaña "Prospectos" para quienes pidieron cotización y todavía no decidieron.', 'Cotización con precio, condiciones de pago, garantía y validez; registro de contactos y próximo seguimiento.', 'Botón "Pasó a ser paciente": completa el alta con los datos ya cargados y conserva el historial de la cotización.'] },
   { v: '2.9.0', fecha: '2026-12-23', cambios: ['Al asignar un paciente a un médico se suma 1 a sus pacientes referidos (y se resta si se lo cambia de médico).', 'Editar datos del médico: ajustar el total de pacientes referidos con − / +, sin registrar una visita.', 'Perfil del médico: botón para sumar los pacientes asignados antes de esta versión.'] },

@@ -248,3 +248,5 @@ input[type="date"].field, input[type="time"].field, input[type="month"].field {
 .interno { margin: 4px 0 12px; padding: 10px 12px; border-radius: 10px; background: rgba(95,112,123,.08); border: 1px dashed var(--border); }
 .interno .grid2 .value { margin-bottom: 0; }
 b.negativo { color: var(--danger); }
+.archivo { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.archivo a { color: var(--brand); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }

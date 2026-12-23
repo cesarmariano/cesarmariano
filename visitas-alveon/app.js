@@ -97,9 +97,10 @@ function sellar(obj) {
   Object.keys(obj).forEach(k => { if (!CAMPOS_SIN_SELLO.includes(k)) obj.t[k] = t; });
   return obj;
 }
-const CAMPOS_SIN_SELLO = ['id', 't', 'creado', 'actualizado', 'visitas', 'registros', 'horarios', 'notasPerfil', 'ajustesPacientes'];
+const CAMPOS_SIN_SELLO = ['id', 't', 'creado', 'actualizado', 'visitas', 'registros', 'horarios', 'notasPerfil', 'ajustesPacientes', 'cotArchivos'];
 // Listas cuyos elementos se editan y borran por separado: por cada elemento gana su versión más reciente.
-const LISTAS_EDITABLES = ['horarios', 'notasPerfil', 'ajustesPacientes'];
+const LISTAS_EDITABLES = ['horarios', 'notasPerfil', 'ajustesPacientes', 'cotArchivos'];
+const CAMPO_DE_LISTA = { horarios: 'horario', notasPerfil: 'nota', ajustesPacientes: 'ajuste', cotArchivos: 'archivo' };
 
 // Elimina un médico o paciente dejando una marca de borrado que llega a los demás dispositivos.
 function marcarBorrado(obj, sub) {
@@ -170,7 +171,7 @@ function combinarFicha(a, b, sub, ctx) {
       for (const ha of a[lista] || []) {
         const hb = (b[lista] || []).find(x => x.id === ha.id);
         if (hb && ha.actualizado > ctx.desde && hb.actualizado > ctx.desde && sinFecha(ha) !== sinFecha(hb)) {
-          ctx.conflictos.push({ sub, id: a.id, campo: lista === 'horarios' ? 'horario' : 'nota', lista, itemId: ha.id,
+          ctx.conflictos.push({ sub, id: a.id, campo: CAMPO_DE_LISTA[lista], lista, itemId: ha.id,
             local: ha, remoto: hb, tLocal: ha.actualizado, tRemoto: hb.actualizado });
         }
       }
@@ -1125,7 +1126,7 @@ let refrescarVista = () => irInicio();
 /* ---------- Datos distintos en dos dispositivos ---------- */
 const NOMBRES_CAMPO = {
   nombre: 'Nombre', especialidad: 'Especialidad', institucion: 'Institución', provincia: 'Provincia', ciudad: 'Ciudad',
-  direccion: 'Dirección', celular: 'Celular', proximaVisita: 'Próxima visita', horario: 'Horario de atención', nota: 'Nota',
+  direccion: 'Dirección', celular: 'Celular', proximaVisita: 'Próxima visita', horario: 'Horario de atención', nota: 'Nota', archivo: 'Archivo de la cotización', ajuste: 'Pacientes referidos',
   dni: 'DNI', fechaNac: 'Fecha de nacimiento', telefono: 'Celular', contactoNombre: 'Familiar o cuidador', contactoTel: 'Celular del familiar',
   obraSocial: 'Obra social', afiliado: 'Número de afiliado', diagnostico: 'Diagnóstico', medicoId: 'Médico que lo refirió',
   tipo: 'Tipo de equipo', modalidad: 'Modalidad', marca: 'Marca', modelo: 'Modelo', serie: 'Número de serie', flujo: 'Flujo (L/min)',
@@ -1140,6 +1141,7 @@ const NOMBRES_CAMPO = {
 function textoValor(c, v) {
   if (c.campo === 'horario') return v.borrado ? '(horario borrado)' : [listaDias(diasDe(v)), rangoHoras(v), v.lugar, v.detalle].filter(Boolean).join(' · ');
   if (c.campo === 'nota') return v.borrado ? '(nota borrada)' : [fmtFecha(v.fecha), v.texto].filter(Boolean).join(' · ');
+  if (c.campo === 'archivo') return v.borrado ? '(archivo quitado)' : v.nombre || 'Archivo';
   if (vacio(v)) return '(vacío)';
   if (c.campo === 'medicoId') return (db.medicos.find(m => m.id === v) || {}).nombre || v;
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return fmtFecha(v);
@@ -1296,6 +1298,8 @@ function renderAjustes() {
     <div class="card">
       <h2>Google Drive</h2>
       <p class="hint">Sincroniza los datos entre el celular, la Mac y la computadora con Linux, y guarda un respaldo diario en la carpeta <b>Alveon Visitas</b> de su Drive.</p>
+      ${(window.ALVEON_CONFIG || {}).googleApiKey ? '' : `<div class="form-row"><label for="c-apikey">Clave de API de Google (para adjuntar PDF desde Drive)</label>
+        <input class="field" id="c-apikey" value="${esc(local.apiKey || '')}" placeholder="AIza…" autocomplete="off"></div>`}
       ${cidFijo ? '' : `<div class="form-row"><label for="c-cid">ID de cliente de Google</label>
         <input class="field" id="c-cid" value="${esc(local.clientId)}" placeholder="xxxxxxxx.apps.googleusercontent.com" autocomplete="off"></div>`}
       <p class="hint">${local.driveConectado
@@ -1367,6 +1371,7 @@ function renderAjustes() {
     renderAjustes();
   };
   if ($('#c-redir')) $('#c-redir').onclick = conectarPorRedireccion;
+  if ($('#c-apikey')) $('#c-apikey').onchange = () => { local.apiKey = $('#c-apikey').value.trim(); guardarLocal(); toast('Clave guardada.'); };
   $('#c-buscar-act').onclick = async () => {
     const r = await buscarActualizacion();
     if (r === '') toast('Ya tiene la última versión (' + self.ALVEON_VERSION + ').');

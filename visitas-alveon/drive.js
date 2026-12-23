@@ -229,5 +229,45 @@ const Drive = (() => {
     return ((await r.json()).user || {}).emailAddress || '';
   }
 
-  return { autorizar, precargar, sincronizar, tieneToken, desconectar, olvidarToken, cuenta, urlRedireccion, leerRedireccion };
+  /* Selector de archivos de Google (Picker): el usuario elige PDF de su Drive (o los sube desde el dispositivo)
+     y la aplicación recibe acceso sólo a esos archivos. Devuelve [{ id, nombre, url }] o [] si se cancela. */
+  let pickerPromise = null;
+  function cargarPicker() {
+    if (window.google?.picker) return Promise.resolve();
+    if (!pickerPromise) {
+      pickerPromise = new Promise((ok, mal) => {
+        const falla = () => { pickerPromise = null; mal(new Error('No se pudo cargar el selector de archivos de Google. Verifique la conexión.')); };
+        const s = document.createElement('script');
+        s.src = 'https://apis.google.com/js/api.js'; s.async = true;
+        s.onload = () => window.gapi.load('picker', { callback: ok, onerror: falla });
+        s.onerror = falla;
+        document.head.appendChild(s);
+      });
+    }
+    return pickerPromise;
+  }
+  async function elegirArchivos({ apiKey, appId, carpeta, titulo }) {
+    if (!tieneToken()) throw new Error('Primero conecte Google Drive.');
+    await cargarPicker();
+    const P = google.picker;
+    return new Promise(ok => {
+      const vista = new P.DocsView(P.ViewId.DOCS).setMimeTypes('application/pdf').setIncludeFolders(true);
+      if (carpeta) vista.setParent(carpeta);
+      const subir = new P.DocsUploadView();
+      if (carpeta) subir.setParent(carpeta);
+      new P.PickerBuilder()
+        .setAppId(appId).setOAuthToken(token).setDeveloperKey(apiKey)
+        .setOrigin(location.protocol + '//' + location.host)
+        .addView(vista).addView(subir)
+        .enableFeature(P.Feature.MULTISELECT_ENABLED)
+        .setLocale('es').setTitle(titulo || 'Elegir archivos')
+        .setCallback(d => {
+          if (d.action === P.Action.PICKED) ok((d.docs || []).map(x => ({ id: x.id, nombre: x.name, url: x.url })));
+          else if (d.action === P.Action.CANCEL) ok([]);
+        })
+        .build().setVisible(true);
+    });
+  }
+
+  return { autorizar, precargar, sincronizar, tieneToken, desconectar, olvidarToken, cuenta, urlRedireccion, leerRedireccion, elegirArchivos };
 })();
