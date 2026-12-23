@@ -97,9 +97,9 @@ function sellar(obj) {
   Object.keys(obj).forEach(k => { if (!CAMPOS_SIN_SELLO.includes(k)) obj.t[k] = t; });
   return obj;
 }
-const CAMPOS_SIN_SELLO = ['id', 't', 'creado', 'actualizado', 'visitas', 'registros', 'horarios', 'notasPerfil'];
+const CAMPOS_SIN_SELLO = ['id', 't', 'creado', 'actualizado', 'visitas', 'registros', 'horarios', 'notasPerfil', 'ajustesPacientes'];
 // Listas cuyos elementos se editan y borran por separado: por cada elemento gana su versión más reciente.
-const LISTAS_EDITABLES = ['horarios', 'notasPerfil'];
+const LISTAS_EDITABLES = ['horarios', 'notasPerfil', 'ajustesPacientes'];
 
 // Elimina un médico o paciente dejando una marca de borrado que llega a los demás dispositivos.
 function marcarBorrado(obj, sub) {
@@ -184,7 +184,29 @@ function combinarFicha(a, b, sub, ctx) {
 const ordenVisitas = m => [...m.visitas].sort((x, y) => y.fecha.localeCompare(x.fecha));
 const ultimaVisita = m => (ordenVisitas(m)[0] || {}).fecha || '';
 // El total vigente es el informado en la visita más reciente.
-const pacientesTotal = m => Number((ordenVisitas(m)[0] || {}).pacientes) || 0;
+/* Total de pacientes referidos. Se recorren en orden:
+   - las visitas y los ajustes manuales, que fijan el total;
+   - las asignaciones de pacientes desde la sección Pacientes, que suman o restan 1.
+   Las visitas se ordenan por su fecha (y, en el mismo día, por la hora en que se cargaron). */
+function movimientosPacientes(m) {
+  const mov = (m.visitas || []).map(v => ({ t: v.fecha + 'T' + (v.creado ? v.creado.slice(11) : '00:00:00.000Z'), total: Number(v.pacientes) || 0, visita: v }));
+  for (const a of m.ajustesPacientes || []) {
+    if (a.borrado) continue;
+    mov.push(a.tipo === 'manual' ? { t: a.creado, total: Number(a.total) || 0, ajuste: a } : { t: a.creado, delta: Number(a.delta) || 0, ajuste: a });
+  }
+  return mov.sort((x, y) => String(x.t).localeCompare(String(y.t)));
+}
+function pacientesTotal(m) {
+  let total = 0;
+  for (const x of movimientosPacientes(m)) total = x.total != null ? x.total : total + x.delta;
+  return Math.max(0, total);
+}
+// Registra un cambio en el contador: asignación de un paciente (delta) o ajuste manual (total).
+function registrarAjustePacientes(m, datos) {
+  const t = ahora();
+  m.ajustesPacientes = [...(m.ajustesPacientes || []), { id: uid(), fecha: hoy(), creado: t, actualizado: t, ...datos }];
+  m.actualizado = t;
+}
 const ubicacionTexto = m => [m.direccion, m.ciudad, m.provincia].filter(Boolean).join(', ');
 
 /* ---------- Días y horarios de atención ---------- */
@@ -692,10 +714,15 @@ function renderDetalle(id) {
     </div>
     <div class="card">
       <h2>Historial de visitas (${m.visitas.length})</h2>
-      ${ordenVisitas(m).map(v => `
+      ${movimientosPacientes(m).reverse().map(x => x.visita ? `
         <div class="visit">
-          <div class="meta"><span>${fmtFecha(v.fecha)}</span><span>${v.pacientes} pac.</span></div>
-          ${v.notas ? `<p>${esc(v.notas)}</p>` : ''}
+          <div class="meta"><span>${fmtFecha(x.visita.fecha)}</span><span>${x.visita.pacientes} pac.</span></div>
+          ${x.visita.notas ? `<p>${esc(x.visita.notas)}</p>` : ''}
+        </div>` : `
+        <div class="visit ajuste">
+          <div class="meta"><span>${fmtFecha(x.ajuste.fecha)} · ${x.ajuste.tipo === 'manual' ? 'Ajuste manual' : x.delta > 0 ? 'Paciente asignado' : 'Reasignado a otro médico'}</span>
+            <span>${x.ajuste.tipo === 'manual' ? `total ${x.total}` : (x.delta > 0 ? '+' : '') + x.delta}</span></div>
+          ${x.ajuste.nombre ? `<p>${esc(x.ajuste.nombre)}</p>` : ''}
         </div>`).join('') || '<p class="hint">Todavía no fue visitado. Use "Registrar visita" después de la primera visita.</p>'}
     </div>
     ${bloquePacientesMedico(m)}
@@ -704,7 +731,7 @@ function renderDetalle(id) {
       <button class="btn danger" id="btn-borrar">Eliminar</button>
     </div>`;
   $('#btn-visita').onclick = () => startWizard(pasosVisita(m), {}, v => {
-    m.visitas.push({ id: uid(), fecha: v.fecha, pacientes: v.pacientes, notas: v.notas || '' });
+    m.visitas.push({ id: uid(), fecha: v.fecha, pacientes: v.pacientes, notas: v.notas || '', creado: ahora() });
     cambiar(m, { proximaVisita: v.proximaVisita || '' });
     save(); toast('Visita registrada.'); renderDetalle(m.id);
   }, 'Nueva visita', () => renderDetalle(m.id));
@@ -743,6 +770,12 @@ function renderDetalle(id) {
   $('#btn-editar').onclick = () => renderEditar(m.id);
   if ($('#btn-editar2')) $('#btn-editar2').onclick = () => renderEditar(m.id);
   view.querySelectorAll('[data-pac]').forEach(b => (b.onclick = () => renderDetallePaciente(b.dataset.pac, () => renderDetalle(m.id))));
+  view.querySelectorAll('[data-contar]').forEach(b => (b.onclick = () => {
+    const p = findPaciente(b.dataset.contar);
+    if (!p) return;
+    registrarAjustePacientes(m, { tipo: 'paciente', delta: 1, pacienteId: p.id, nombre: p.nombre });
+    save(); toast(`Se sumó ${p.nombre} a los pacientes referidos.`); renderDetalle(m.id);
+  }));
   $('#btn-borrar').onclick = () => {
     if (confirm(`¿Eliminar a ${m.nombre} y todo su historial? Esta acción no se puede deshacer.`)) {
       // Se conserva una marca de borrado para que la eliminación llegue a los demás dispositivos.
@@ -769,19 +802,33 @@ function renderEditar(id) {
           ? `<select class="field" id="e-${k}"><option value="">Seleccione…</option>${PROVINCIAS.map(p => `<option ${p === m[k] ? 'selected' : ''}>${p}</option>`).join('')}</select>`
           : `<input class="field" id="e-${k}" type="${t}" value="${esc(m[k])}" ${t === 'tel' ? 'inputmode="tel"' : ''}>`}
         </div>`).join('')}
+      <div class="form-row"><label for="e-pacientes">Pacientes referidos (total)</label>
+        <div class="stepper">
+          <button class="btn" type="button" data-paso="-1" aria-label="Restar">−</button>
+          <input class="field" id="e-pacientes" type="number" inputmode="numeric" min="0" step="1" value="${pacientesTotal(m)}">
+          <button class="btn" type="button" data-paso="1" aria-label="Sumar">+</button>
+        </div>
+        <p class="hint" style="margin:6px 0 0">Puede cambiarlo sin registrar una visita. El cambio queda anotado en el historial.</p></div>
       <div class="error" id="err"></div>
       <div class="wizard-nav">
         <button type="button" class="btn" id="cancelar">Cancelar</button>
         <button type="submit" class="btn primary">Guardar</button>
       </div>
     </form>`;
+  view.querySelectorAll('[data-paso]').forEach(b => (b.onclick = () => {
+    const inp = $('#e-pacientes'); inp.value = Math.max(0, (parseInt(inp.value, 10) || 0) + Number(b.dataset.paso));
+  }));
   $('#cancelar').onclick = () => renderDetalle(id);
   $('#fedit').onsubmit = e => {
     e.preventDefault();
     const nuevo = Object.fromEntries(campos.map(([k]) => [k, $('#e-' + k).value.trim()]));
     nuevo.celular = normalizarTelefono(nuevo.celular);
     if (!nuevo.nombre || !nuevo.institucion) { $('#err').textContent = 'Nombre e institución son obligatorios.'; return; }
-    cambiar(m, nuevo); save(); toast('Datos actualizados.'); renderDetalle(id);
+    const totalNuevo = parseInt($('#e-pacientes').value, 10);
+    if (!Number.isInteger(totalNuevo) || totalNuevo < 0) { $('#err').textContent = 'Ingrese un número de pacientes igual o mayor a 0.'; return; }
+    cambiar(m, nuevo);
+    if (totalNuevo !== pacientesTotal(m)) registrarAjustePacientes(m, { tipo: 'manual', total: totalNuevo });
+    save(); toast('Datos actualizados.'); renderDetalle(id);
   };
 }
 
@@ -826,7 +873,7 @@ function filasInforme(f) {
       const anterior = vs.find(v => v.fecha < rango[0]);
       enPeriodo = Math.max(0, (Number(ultima.pacientes) || 0) - (anterior ? Number(anterior.pacientes) || 0 : 0));
     }
-    filas.push({ m, fecha: ultima ? ultima.fecha : '', pacientes: ultima ? Number(ultima.pacientes) || 0 : 0, enPeriodo });
+    filas.push({ m, fecha: ultima ? ultima.fecha : '', pacientes: rango ? (ultima ? Number(ultima.pacientes) || 0 : 0) : pacientesTotal(m), enPeriodo });
   }
   filas.sort((a, b) => {
     if (f.orden === 'pacientes') return b.pacientes - a.pacientes || a.m.nombre.localeCompare(b.m.nombre, 'es');

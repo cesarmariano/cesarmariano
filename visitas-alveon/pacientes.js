@@ -322,8 +322,10 @@ function guardarNuevoPaciente(v) {
     id: uid(), fecha: v.fechaInst || hoy(), tipo: 'instalacion',
     horometro: num(v.horometroInicial), notas: v.notas || ''
   });
-  db.pacientes.push(p); save();
-  toast('Paciente guardado.');
+  db.pacientes.push(p);
+  const med = asignarReferido(p, '', p.medicoId);
+  save();
+  toast(med ? conPunto(`Paciente guardado. Se sumó 1 a los pacientes referidos de ${med.nombre}`) : 'Paciente guardado.');
   renderDetallePaciente(p.id);
 }
 
@@ -434,7 +436,11 @@ function renderDetallePaciente(id, volver) {
     <button class="btn danger" id="btn-borrar" style="margin-bottom:16px">Eliminar paciente</button>`;
 
   const editar = () => startWizard(pasosPaciente(false), { ...p }, v => {
-    datosPaciente(p, v); save(); toast('Datos actualizados.'); renderDetallePaciente(p.id, volver);
+    const antes = p.medicoId || '';
+    datosPaciente(p, v);
+    const med = asignarReferido(p, antes, p.medicoId || '');
+    save(); toast(med ? conPunto(`Datos actualizados. Se sumó 1 a los pacientes referidos de ${med.nombre}`) : 'Datos actualizados.');
+    renderDetallePaciente(p.id, volver);
   }, 'Editar paciente', () => renderDetallePaciente(p.id, volver), { resumen: true });
   if ($('#btn-act')) $('#btn-act').onclick = () => registrarActividad(p, volver);
   if ($('#btn-reactivar')) $('#btn-reactivar').onclick = () => {
@@ -551,14 +557,36 @@ function registrarActividad(p, volver) {
 }
 
 /* ---------- Integración con la sección Médicos ---------- */
+const conPunto = t => (t.endsWith('.') ? t : t + '.');
+// ¿Este paciente ya suma en el contador del médico? (asignado desde la versión 2.9.0 o sumado a mano desde el perfil)
+const contadoEn = (m, p) => {
+  let n = 0;
+  for (const a of m.ajustesPacientes || []) if (!a.borrado && a.pacienteId === p.id) n += Number(a.delta) || 0;
+  return n > 0;
+};
+/* Al asignar un paciente a un médico se suma 1 a sus pacientes referidos; si se lo cambia de médico,
+   se resta del anterior (sólo si había sumado). Devuelve el médico al que se sumó, si hubo. */
+function asignarReferido(p, anteriorId, nuevoId) {
+  if (anteriorId === nuevoId) return null;
+  const ant = anteriorId && findMedico(anteriorId);
+  if (ant && contadoEn(ant, p)) registrarAjustePacientes(ant, { tipo: 'paciente', delta: -1, pacienteId: p.id, nombre: p.nombre });
+  const nue = nuevoId && findMedico(nuevoId);
+  if (nue && !contadoEn(nue, p)) { registrarAjustePacientes(nue, { tipo: 'paciente', delta: 1, pacienteId: p.id, nombre: p.nombre }); return nue; }
+  return null;
+}
+
 function bloquePacientesMedico(m) {
   const lista = pacientesActivos().filter(p => p.medicoId === m.id).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   if (!lista.length) return '';
   const act = lista.filter(p => p.estado === 'activo').length;
+  const sinContar = lista.filter(p => !contadoEn(m, p) && !(m.ajustesPacientes || []).some(a => a.pacienteId === p.id));
   return `<div class="card">
     <h2>Pacientes en seguimiento referidos por este médico (${lista.length})</h2>
     <p class="hint">${act} activo(s) · ${lista.length - act} finalizado(s). Toque un paciente para ver su ficha.</p>
     <div class="chips">${lista.map(p => `<button class="chip" data-pac="${p.id}">${esc(p.nombre)}${p.estado !== 'activo' ? ' (finalizado)' : ''}</button>`).join('')}</div>
+    ${sinContar.length ? `
+      <p class="hint" style="margin:12px 0 6px">Asignados antes de que se contaran solos. Si no los incluyó a mano en el total, súmelos:</p>
+      <div class="chips">${sinContar.map(p => `<button class="chip on" data-contar="${p.id}">+ Sumar ${esc(p.nombre)}</button>`).join('')}</div>` : ''}
   </div>`;
 }
 
