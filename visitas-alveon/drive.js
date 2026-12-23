@@ -5,6 +5,9 @@
 
 const Drive = (() => {
   const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  // Lectura de Drive: sólo se pide al adjuntar un PDF, para listar la carpeta de cotizaciones.
+  const SCOPE_LECTURA = 'https://www.googleapis.com/auth/drive.readonly';
+  let alcance = '';
   const CARPETA = 'Alveon Visitas';
   const ARCHIVO = 'alveon-visitas.json';
   const API = 'https://www.googleapis.com/drive/v3';
@@ -14,13 +17,13 @@ const Drive = (() => {
   /* El permiso de Google dura 1 hora. Se guarda en este dispositivo para no pedirlo de nuevo
      al cerrar y abrir la aplicación dentro de ese lapso. */
   const CLAVE_TOKEN = 'alveon-token';
-  try { const g = JSON.parse(localStorage.getItem(CLAVE_TOKEN)); if (g && g.vence > Date.now()) ({ token, vence } = g); } catch (_) { /* sin datos */ }
-  function guardarToken(t, segundos) {
-    token = t; vence = Date.now() + (Number(segundos) || 3600) * 1000;
-    try { localStorage.setItem(CLAVE_TOKEN, JSON.stringify({ token, vence })); } catch (_) { /* sin almacenamiento */ }
+  try { const g = JSON.parse(localStorage.getItem(CLAVE_TOKEN)); if (g && g.vence > Date.now()) ({ token, vence, alcance = '' } = g); } catch (_) { /* sin datos */ }
+  function guardarToken(t, segundos, scope) {
+    token = t; vence = Date.now() + (Number(segundos) || 3600) * 1000; alcance = scope || '';
+    try { localStorage.setItem(CLAVE_TOKEN, JSON.stringify({ token, vence, alcance })); } catch (_) { /* sin almacenamiento */ }
   }
   function olvidarToken() {
-    token = null; vence = 0;
+    token = null; vence = 0; alcance = '';
     try { localStorage.removeItem(CLAVE_TOKEN); } catch (_) { /* sin almacenamiento */ }
   }
 
@@ -57,7 +60,8 @@ const Drive = (() => {
           const fallar = msg => (p ? p.mal(new Error(msg)) : window.dispatchEvent(new CustomEvent('drive-error', { detail: msg })));
           if (r.error) return fallar(mensajeError(r.error));
           if (!google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)) return fallar(MSG_CASILLA);
-          guardarToken(r.access_token, r.expires_in);
+          guardarToken(r.access_token, r.expires_in, r.scope);
+          if (p && p.lectura && !google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE_LECTURA)) return fallar(MSG_LECTURA);
           // La autorización puede llegar después de que Google informó (por error) que la ventana se cerró.
           if (p) p.ok(); else window.dispatchEvent(new Event('drive-token'));
         },
@@ -84,6 +88,7 @@ const Drive = (() => {
     });
   }
 
+  const MSG_LECTURA = 'Para mostrar los PDF de la carpeta de cotizaciones hace falta el permiso de lectura de Google Drive. Vuelva a tocar "Adjuntar PDF" y, en la ventana de Google, marque la casilla "Ver y descargar todos tus archivos de Google Drive".';
   const MSG_CASILLA = 'Google no otorgó el permiso para Drive. Vuelva a conectar y, en la ventana de Google, marque la casilla "Ver, editar, crear y borrar solo los archivos de Google Drive específicos que use con esta app" antes de tocar Continuar.';
 
   /* Método alternativo sin ventana emergente: la página va a Google y Google la devuelve con el permiso.
@@ -101,7 +106,7 @@ const Drive = (() => {
     if (!estadoEsperado || q.get('state') !== estadoEsperado) return { error: 'La respuesta de Google no corresponde a esta solicitud. Vuelva a intentar.' };
     if (q.get('error')) return { error: mensajeError(q.get('error')) };
     if (!String(q.get('scope') || '').split(' ').includes(SCOPE)) return { error: MSG_CASILLA };
-    guardarToken(q.get('access_token'), q.get('expires_in'));
+    guardarToken(q.get('access_token'), q.get('expires_in'), q.get('scope'));
     return { ok: true };
   }
 
@@ -121,8 +126,9 @@ const Drive = (() => {
       const reloj = setTimeout(() => {
         if (pendiente && pendiente.reloj === reloj) { pendiente = null; mal(new Error('No hubo respuesta de la ventana de Google. Revise si el navegador la bloqueó y vuelva a intentar.')); }
       }, 120000);
-      pendiente = { ok, mal, reloj };
+      pendiente = { ok, mal, reloj, lectura: !!opciones.lectura };
       const pedido = { prompt: opciones.elegirCuenta ? 'select_account' : opciones.consentimiento ? 'consent' : '' };
+      if (opciones.lectura) { pedido.scope = SCOPE + ' ' + SCOPE_LECTURA; pedido.include_granted_scopes = true; }
       // Con la cuenta indicada, Google no muestra la lista de cuentas y, si el permiso ya fue dado, la ventana se cierra sola.
       if (opciones.cuenta && !opciones.elegirCuenta) { pedido.login_hint = opciones.cuenta; pedido.hint = opciones.cuenta; }
       tokenClient.requestAccessToken(pedido);
@@ -269,5 +275,14 @@ const Drive = (() => {
     });
   }
 
-  return { autorizar, precargar, sincronizar, tieneToken, desconectar, olvidarToken, cuenta, urlRedireccion, leerRedireccion, elegirArchivos };
+  const tieneLectura = () => tieneToken() && String(alcance).split(' ').includes(SCOPE_LECTURA);
+  /* PDF de una carpeta de Drive (requiere el permiso de lectura), del más reciente al más antiguo. */
+  async function listarPDF(carpeta) {
+    const q = `'${String(carpeta).replace(/'/g, '')}' in parents and mimeType='application/pdf' and trashed=false`;
+    const r = await api(`${API}/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime desc&pageSize=200`
+      + '&fields=files(id,name,modifiedTime,webViewLink)&supportsAllDrives=true&includeItemsFromAllDrives=true');
+    return ((await r.json()).files || []).map(f => ({ id: f.id, nombre: f.name, url: f.webViewLink, modificado: f.modifiedTime }));
+  }
+
+  return { autorizar, precargar, sincronizar, tieneToken, tieneLectura, desconectar, olvidarToken, cuenta, urlRedireccion, leerRedireccion, elegirArchivos, listarPDF };
 })();

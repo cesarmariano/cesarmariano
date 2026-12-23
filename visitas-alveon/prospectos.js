@@ -350,27 +350,71 @@ function conectarArchivos(p, volver) {
   }));
 }
 
-/* Abre el selector de Google en la carpeta "Cotizaciones Alveon". Debe llamarse desde el toque del botón:
-   si hace falta, primero se abre la ventana de autorización de Google. */
+/* Muestra la lista de PDF de la carpeta "Cotizaciones Alveon" para elegir cuáles adjuntar.
+   Debe llamarse desde el toque del botón: si hace falta, primero se abre la ventana de autorización de Google.
+   (El selector de Google no se usa porque en el iPhone no puede ver la sesión de Google dentro de la aplicación.) */
 async function adjuntarPDF(p, volver) {
   const cfg = window.ALVEON_CONFIG || {};
-  const apiKey = cfg.googleApiKey || local.apiKey;
-  if (!apiKey) { toast('Falta la clave de API de Google para usar el selector de Drive. Vea Ajustes.', 8000); return; }
   if (!clientId()) { toast('Falta configurar Google Drive en Ajustes.', 6000); return; }
+  if (!cfg.carpetaCotizaciones) { toast('Falta indicar la carpeta de cotizaciones.', 6000); return; }
   try {
-    if (!Drive.tieneToken()) await Drive.autorizar(clientId(), { cuenta: local.cuenta });
-    const elegidos = await Drive.elegirArchivos({ apiKey, appId: clientId().split('-')[0], carpeta: cfg.carpetaCotizaciones, titulo: 'PDF de la cotización' });
+    if (!Drive.tieneLectura()) await Drive.autorizar(clientId(), { cuenta: local.cuenta, lectura: true });
+    toast('Buscando las cotizaciones en Google Drive…');
+    const lista = await Drive.listarPDF(cfg.carpetaCotizaciones);
+    const elegidos = await elegirDeLista(lista, archivosDe(p).map(a => a.id), cfg.carpetaCotizaciones);
     if (!elegidos.length) return;
-    const ya = new Set(archivosDe(p).map(a => a.id));
-    const nuevos = elegidos.filter(a => !ya.has(a.id));
-    if (!nuevos.length) { toast('Ese PDF ya estaba adjunto.'); return; }
-    p.cotArchivos = [...(p.cotArchivos || []).filter(a => !nuevos.some(n => n.id === a.id)),
-      ...nuevos.map(a => ({ id: a.id, nombre: a.nombre, url: a.url, agregado: hoy(), actualizado: ahora() }))];
-    p.registros.push({ id: uid(), fecha: hoy(), tipo: 'documento', descripcion: 'PDF adjunto: ' + nuevos.map(a => a.nombre).join(', ') });
+    p.cotArchivos = [...(p.cotArchivos || []).filter(a => !elegidos.some(n => n.id === a.id)),
+      ...elegidos.map(a => ({ id: a.id, nombre: a.nombre, url: a.url, agregado: hoy(), actualizado: ahora() }))];
+    p.registros.push({ id: uid(), fecha: hoy(), tipo: 'documento', descripcion: 'PDF adjunto: ' + elegidos.map(a => a.nombre).join(', ') });
     p.actualizado = ahora(); save();
-    toast(nuevos.length === 1 ? 'PDF adjuntado.' : `${nuevos.length} PDF adjuntados.`);
+    toast(elegidos.length === 1 ? 'PDF adjuntado.' : `${elegidos.length} PDF adjuntados.`);
     volver();
   } catch (e) {
-    toast(e.message || 'No se pudo abrir el selector de Google Drive.', 8000);
+    toast(e.message || 'No se pudo leer la carpeta de Google Drive.', 9000);
   }
+}
+
+/* Ventana con los PDF de la carpeta, buscador y casillas. Devuelve los elegidos (o [] si se cancela). */
+function elegirDeLista(lista, yaAdjuntos, carpeta) {
+  return new Promise(ok => {
+    const capa = document.createElement('div');
+    capa.className = 'modal-capa';
+    capa.setAttribute('role', 'dialog'); capa.setAttribute('aria-modal', 'true');
+    const elegidos = new Set();
+    const fecha = f => (f ? fmtFecha(String(f).slice(0, 10)) : '');
+    capa.innerHTML = `
+      <div class="modal">
+        <h2>Cotizaciones Alveon</h2>
+        <p class="hint">Elija el o los PDF de la cotización. Para agregar uno nuevo, súbalo primero a la carpeta en Google Drive.</p>
+        <input class="search" id="pdf-buscar" type="search" placeholder="Buscar por nombre del archivo">
+        <div id="pdf-lista"></div>
+        <a class="btn" href="https://drive.google.com/drive/folders/${encodeURIComponent(carpeta)}" target="_blank" rel="noopener" style="margin-top:10px">Abrir la carpeta en Google Drive</a>
+        <div class="actions" style="margin:12px 0 0">
+          <button type="button" class="btn" id="pdf-cancelar">Cancelar</button>
+          <button type="button" class="btn primary" id="pdf-ok" disabled>Adjuntar</button>
+        </div>
+      </div>`;
+    document.body.appendChild(capa);
+    const pintar = () => {
+      const q = capa.querySelector('#pdf-buscar').value.trim().toLowerCase();
+      const vis = lista.filter(a => !q || a.nombre.toLowerCase().includes(q));
+      capa.querySelector('#pdf-lista').innerHTML = vis.map(a => {
+        const ya = yaAdjuntos.includes(a.id);
+        return `<label class="pdf-item ${ya ? 'ya' : ''}">
+          <input type="checkbox" data-id="${esc(a.id)}" ${ya ? 'disabled checked' : elegidos.has(a.id) ? 'checked' : ''}>
+          <span><b>${esc(a.nombre)}</b><small>${ya ? 'Ya adjunto' : 'Modificado ' + fecha(a.modificado)}</small></span>
+        </label>`;
+      }).join('') || `<p class="empty">${lista.length ? 'Ningún archivo coincide con la búsqueda.' : 'La carpeta no tiene archivos PDF.'}</p>`;
+      capa.querySelectorAll('#pdf-lista input:not(:disabled)').forEach(c => (c.onchange = () => {
+        if (c.checked) elegidos.add(c.dataset.id); else elegidos.delete(c.dataset.id);
+        const b = capa.querySelector('#pdf-ok');
+        b.disabled = !elegidos.size; b.textContent = elegidos.size > 1 ? `Adjuntar ${elegidos.size}` : 'Adjuntar';
+      }));
+    };
+    const cerrar = r => { capa.remove(); ok(r); };
+    capa.querySelector('#pdf-buscar').oninput = pintar;
+    capa.querySelector('#pdf-cancelar').onclick = () => cerrar([]);
+    capa.querySelector('#pdf-ok').onclick = () => cerrar(lista.filter(a => elegidos.has(a.id)));
+    pintar();
+  });
 }

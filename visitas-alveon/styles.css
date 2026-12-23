@@ -250,3 +250,10 @@ input[type="date"].field, input[type="time"].field, input[type="month"].field {
 b.negativo { color: var(--danger); }
 .archivo { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .archivo a { color: var(--brand); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.pdf-item { display: flex; align-items: flex-start; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.pdf-item input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
+.pdf-item span { display: flex; flex-direction: column; min-width: 0; }
+.pdf-item b { overflow-wrap: anywhere; }
+.pdf-item small { color: var(--muted); }
+.pdf-item.ya { opacity: .6; }
+#pdf-lista { max-height: 50vh; overflow-y: auto; }
