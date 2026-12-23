@@ -6,6 +6,6 @@
 // carpetaCotizaciones: carpeta de Drive donde abre el selector ("Cotizaciones Alveon").
 window.ALVEON_CONFIG = {
   googleClientId: '176609935182-rnng4t6kl40gpi1l6016vn45c400cg34.apps.googleusercontent.com',
-  googleApiKey: '',
+  googleApiKey: 'AIzaSyDFgaXZWoQnd6UVcTtZmT2nnUtyy7yPcj4',
   carpetaCotizaciones: '1PZz7eSaqvVqbEZwErI8Z9q2ux6XscXr_'
 };
